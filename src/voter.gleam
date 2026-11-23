@@ -22,7 +22,7 @@ pub fn component() -> lustre.App(Nil, Model, Message) {
   lustre.simple(init, update, view)
 }
 
-pub fn factory(
+pub fn factory_supervised(
   name: process.Name(
     factory_supervisor.Message(
       Nil,

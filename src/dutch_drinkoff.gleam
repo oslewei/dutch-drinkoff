@@ -166,8 +166,8 @@ pub fn main() -> Nil {
 
   let assert Ok(_main_supervisor) = static_supervisor.new(static_supervisor.OneForOne)
   |> static_supervisor.add(state.supervised(state_name))
-  |> static_supervisor.add(voter.factory(voter_factory_name))
-  |> static_supervisor.add(admin.factory(admin_factory_name))
+  |> static_supervisor.add(voter.factory_supervised(voter_factory_name))
+  |> static_supervisor.add(admin.factory_supervised(admin_factory_name))
   |> static_supervisor.start
 
   let assert Ok(_) =

@@ -1,3 +1,4 @@
+import admin
 import state
 import gleam/otp/static_supervisor
 import gleam/bytes_tree
@@ -17,7 +18,7 @@ import lustre/server_component
 import mist.{type Connection, type ResponseData}
 import voter
 
-fn serve_html() -> Response(ResponseData) {
+fn serve_html(admin: Bool) -> Response(ResponseData) {
   let html =
     html.html([], [
       html.head([], [
@@ -33,7 +34,7 @@ fn serve_html() -> Response(ResponseData) {
         ),
       ]),
       html.body([], [
-        server_component.element([server_component.route("ws")], []),
+        server_component.element([server_component.route(case admin {True -> "/admin" False -> ""} <> "/ws")], []),
       ]),
     ])
     |> element.to_document_string_tree
@@ -62,14 +63,16 @@ fn serve_runtime() -> Response(ResponseData) {
   }
 }
 
-type Socket {
+type SupervisorName(a) = process.Name(factory_supervisor.Message(Nil, Subject(lustre.RuntimeMessage(a))))
+
+type Socket(a) {
   Socket(
-    component: process.Subject(lustre.RuntimeMessage(voter.Message)),
-    self: Subject(server_component.ClientMessage(voter.Message)),
+    component: process.Subject(lustre.RuntimeMessage(a)),
+    self: Subject(server_component.ClientMessage(a)),
   )
 }
 
-fn socket_init(runtime_name: SupervisorName) -> #(Socket, option.Option(process.Selector(server_component.ClientMessage(voter.Message)))) {
+fn socket_init(runtime_name: SupervisorName(a)) -> #(Socket(a), option.Option(process.Selector(server_component.ClientMessage(a)))) {
   let assert Ok(component) = factory_supervisor.get_by_name(runtime_name)
   |> factory_supervisor.start_child(Nil)
 
@@ -85,8 +88,8 @@ fn socket_init(runtime_name: SupervisorName) -> #(Socket, option.Option(process.
 }
 
 fn socket_handler(
-  state: Socket,
-  message: mist.WebsocketMessage(server_component.ClientMessage(voter.Message)),
+  state: Socket(a),
+  message: mist.WebsocketMessage(server_component.ClientMessage(a)),
   connection: mist.WebsocketConnection,
 ) {
   case message {
@@ -109,15 +112,24 @@ fn socket_handler(
   }
 }
 
-fn socket_close(state: Socket) {
+fn socket_close(state: Socket(a)) {
   lustre.shutdown()
   |> process.send(state.component, _)
 }
 
-fn serve_app(request: Request(Connection), runtime_name: SupervisorName) -> Response(ResponseData) {
+fn serve_voter(request: Request(Connection), voter_factory_name: SupervisorName(voter.Message)) -> Response(ResponseData) {
   mist.websocket(
     request:,
-    on_init: fn(_) {socket_init(runtime_name)},
+    on_init: fn(_) {socket_init(voter_factory_name)},
+    handler: socket_handler,
+    on_close: socket_close,
+  )
+}
+
+fn serve_admin(request: Request(Connection), admin_factory_name: SupervisorName(admin.Message)) {
+  mist.websocket(
+    request:,
+    on_init: fn(_) {socket_init(admin_factory_name)},
     handler: socket_handler,
     on_close: socket_close,
   )
@@ -128,15 +140,15 @@ fn not_found() -> Response(ResponseData) {
   |> response.set_body(mist.Bytes(bytes_tree.new()))
 }
 
-fn handler(request: Request(Connection), runtime_name: SupervisorName) -> Response(ResponseData) {
+fn handler(request: Request(Connection), voter_factory_name: SupervisorName(voter.Message), admin_factory_name: SupervisorName(admin.Message)) -> Response(ResponseData) {
   case request.path_segments(request) {
-    [] -> serve_html()
+    [] -> serve_html(False)
     ["lustre", "runtime.mjs"] -> serve_runtime()
-    ["ws"] -> serve_app(request, runtime_name)
+    ["ws"] -> serve_voter(request, voter_factory_name)
     ["admin", ..rest] ->
       case rest {
-        [] -> todo
-        ["ws"] -> todo
+        [] -> serve_html(True)
+        ["ws"] -> serve_admin(request, admin_factory_name)
         _ -> not_found()
       }
     _ -> {
@@ -146,19 +158,20 @@ fn handler(request: Request(Connection), runtime_name: SupervisorName) -> Respon
   }
 }
 
-type SupervisorName = process.Name(factory_supervisor.Message(Nil, Subject(lustre.RuntimeMessage(voter.Message))))
 
 pub fn main() -> Nil {
-  let voter_factory_name: SupervisorName = process.new_name("voter_factory")
+  let voter_factory_name: SupervisorName(voter.Message) = process.new_name("voter_factory")
+  let admin_factory_name: SupervisorName(admin.Message) = process.new_name("voter_factory")
   let state_name = process.new_name("state")
 
   let assert Ok(_main_supervisor) = static_supervisor.new(static_supervisor.OneForOne)
   |> static_supervisor.add(state.supervised(state_name))
   |> static_supervisor.add(voter.factory(voter_factory_name))
+  |> static_supervisor.add(admin.factory(admin_factory_name))
   |> static_supervisor.start
 
   let assert Ok(_) =
-    mist.new(handler(_, voter_factory_name))
+    mist.new(handler(_, voter_factory_name, admin_factory_name))
     |> mist.bind("localhost")
     |> mist.start
 

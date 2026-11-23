@@ -38,6 +38,6 @@ fn update(model: Model, msg: Message) -> Model {
 }
 
 fn init(_: Nil) -> Model {
-  echo "Started new"
+  echo "Started new voter"
   Model
 }

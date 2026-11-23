@@ -1,3 +1,6 @@
+import gleam/erlang/process
+import gleam/otp/factory_supervisor
+import gleam/otp/supervision
 import lustre
 import lustre/element
 import lustre/element/html
@@ -14,6 +17,24 @@ pub fn component() {
   lustre.simple(init, update, view)
 }
 
+pub fn factory(
+  name: process.Name(
+    factory_supervisor.Message(
+      Nil,
+      process.Subject(lustre.RuntimeMessage(Message)),
+    ),
+  ),
+) -> supervision.ChildSpecification(
+  factory_supervisor.Supervisor(
+    Nil,
+    process.Subject(lustre.RuntimeMessage(Message)),
+  ),
+) {
+  lustre.factory(component())
+  |> factory_supervisor.named(name)
+  |> factory_supervisor.supervised
+}
+
 fn view(model: Model) -> element.Element(a) {
   html.div([], [html.h1([], [html.text("Hello admin")])])
 }
@@ -25,5 +46,6 @@ fn update(model: Model, msg: Message) -> Model {
 }
 
 fn init(_) -> Model {
+  echo "Started new Admin"
   Model
 }

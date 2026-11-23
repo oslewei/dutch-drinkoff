@@ -8,9 +8,16 @@ pub type Message {
   NoOp
 }
 
+fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
+  case message {
+    NoOp -> actor.continue(model)
+  }
+}
+
 pub fn start(name: process.Name(Message)) {
   actor.new(0)
   |> actor.named(name)
+  |> actor.on_message(handler)
   |> actor.start
 }
 

@@ -1,16 +1,31 @@
 import gleam/erlang/process
+import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision
 import lustre
+import lustre/attribute
 import lustre/element
 import lustre/element/html
+import lustre/event
+
+const correct_username = "admin"
+
+const correct_password = "password"
 
 pub type Message {
   NoOp
+  UserSubmittedLogin
+  UserTypedUsername(usr: String)
+  UserTypedPassword(pass: String)
 }
 
 pub type Model {
-  Model
+  LoggedOut(
+    current_password: String,
+    current_username: String,
+    wrong_password: Bool,
+  )
+  Dashboard
 }
 
 pub fn component() {
@@ -35,17 +50,56 @@ pub fn factory(
   |> factory_supervisor.supervised
 }
 
-fn view(model: Model) -> element.Element(a) {
-  html.div([], [html.h1([], [html.text("Hello admin")])])
+fn view(model: Model) -> element.Element(Message) {
+  case model {
+    Dashboard -> html.h1([], [html.text("Welcome")])
+    LoggedOut(current_password:, current_username:, wrong_password:) ->
+      html.div([], [
+        html.input([
+          attribute.type_("text"),
+          attribute.value(current_username),
+          event.on_input(UserTypedUsername),
+        ]),
+        html.input([
+          attribute.type_("password"),
+          attribute.value(current_password),
+          event.on_input(UserTypedPassword),
+        ]),
+        html.text(case wrong_password {
+          True -> "WRONG PASSWORD"
+          False -> ""
+        }),
+        html.button([event.on_click(UserSubmittedLogin)], [html.text("Submit")]),
+      ])
+  }
 }
 
 fn update(model: Model, msg: Message) -> Model {
-  case msg {
-    NoOp -> model
+  case msg, model {
+    UserSubmittedLogin, LoggedOut(current_password:, current_username:, ..) ->
+      case
+        current_username == correct_username
+        && current_password == correct_password
+      {
+        True -> Dashboard
+        False ->
+          LoggedOut(
+            current_username: "",
+            current_password: "",
+            wrong_password: True,
+          )
+      }
+      UserTypedPassword(pass), LoggedOut(..) -> LoggedOut(..model, current_password: pass)
+      UserTypedUsername(user), LoggedOut(..) -> LoggedOut(..model, current_username: user)
+      _, _ -> {
+        echo model
+        echo msg
+        panic as "invalid combination of event and model"
+      }
   }
 }
 
 fn init(_) -> Model {
   echo "Started new Admin"
-  Model
+  LoggedOut(wrong_password: False, current_password: "", current_username: "")
 }

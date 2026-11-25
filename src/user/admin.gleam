@@ -32,14 +32,16 @@ pub fn component() {
   lustre.simple(init, update, view)
 }
 
-pub fn factory_supervised(
-  name: process.Name(
+pub type SupervisorName =
+  process.Name(
     factory_supervisor.Message(
       Nil,
       process.Subject(lustre.RuntimeMessage(Message)),
     ),
-  ),
-) -> supervision.ChildSpecification(
+  )
+
+pub fn factory_supervised(
+  name: SupervisorName) -> supervision.ChildSpecification(
   factory_supervisor.Supervisor(
     Nil,
     process.Subject(lustre.RuntimeMessage(Message)),
@@ -89,13 +91,15 @@ fn update(model: Model, msg: Message) -> Model {
             wrong_password: True,
           )
       }
-      UserTypedPassword(pass), LoggedOut(..) -> LoggedOut(..model, current_password: pass)
-      UserTypedUsername(user), LoggedOut(..) -> LoggedOut(..model, current_username: user)
-      _, _ -> {
-        echo model
-        echo msg
-        panic as "invalid combination of event and model"
-      }
+    UserTypedPassword(pass), LoggedOut(..) ->
+      LoggedOut(..model, current_password: pass)
+    UserTypedUsername(user), LoggedOut(..) ->
+      LoggedOut(..model, current_username: user)
+    _, _ -> {
+      echo model
+      echo msg
+      panic as "invalid combination of event and model"
+    }
   }
 }
 

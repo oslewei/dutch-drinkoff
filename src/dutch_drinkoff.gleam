@@ -1,4 +1,3 @@
-import admin
 import admin_socket
 import gleam/bytes_tree
 import gleam/erlang/application
@@ -16,8 +15,9 @@ import lustre/element
 import lustre/element/html
 import lustre/server_component
 import mist.{type Connection, type ResponseData}
-import state
-import voter
+import state/state
+import user/admin
+import user/voter/voter
 import voter_socket
 
 fn serve_html(admin: Bool) -> Response(ResponseData) {
@@ -76,10 +76,10 @@ fn serve_runtime() -> Response(ResponseData) {
   }
 }
 
-type SupervisorName(a) =
-  process.Name(
-    factory_supervisor.Message(Nil, Subject(lustre.RuntimeMessage(a))),
-  )
+// type SupervisorName(a) =
+//   process.Name(
+//     factory_supervisor.Message(StartArg, Subject(lustre.RuntimeMessage(a))),
+//   )
 
 fn not_found() -> Response(ResponseData) {
   response.new(404)
@@ -88,8 +88,8 @@ fn not_found() -> Response(ResponseData) {
 
 fn handler(
   request: Request(Connection),
-  voter_factory_name: SupervisorName(voter.Message),
-  admin_factory_name: SupervisorName(admin.Message),
+  voter_factory_name: voter.SupervisorName,
+  admin_factory_name: admin.SupervisorName,
   state_name: process.Name(state.Message),
 ) -> Response(ResponseData) {
   case request.path_segments(request) {
@@ -110,11 +110,11 @@ fn handler(
 }
 
 pub fn main() -> Nil {
-  let voter_factory_name: SupervisorName(voter.Message) =
+  let voter_factory_name: voter.SupervisorName =
     process.new_name("voter_factory")
-  let admin_factory_name: SupervisorName(admin.Message) =
+  let admin_factory_name: admin.SupervisorName =
     process.new_name("voter_factory")
-  let state_name = process.new_name("state")
+  let state_name: process.Name(state.Message) = process.new_name("state")
 
   let assert Ok(_main_supervisor) =
     static_supervisor.new(static_supervisor.OneForOne)

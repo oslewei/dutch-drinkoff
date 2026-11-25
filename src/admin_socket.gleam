@@ -1,4 +1,4 @@
-import admin
+import user/admin
 import gleam/http/response
 import gleam/http/request
 import mist

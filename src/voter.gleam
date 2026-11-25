@@ -1,4 +1,5 @@
 import gleam/erlang/process
+import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision
 import lustre
@@ -11,11 +12,14 @@ pub type Message {
   NoOp
   UserInputtedName(name: String)
   UserSubmittedName
+  VoterInputtedMessage(message: String)
+  VoterSentMessage
+  SystemReceivedMessage(message: #(String, String))
 }
 
 pub type Model {
   LogIn(current_name: String)
-  Voting(name: String)
+  Voting(name: String, current_message: String, messages: List(#(String, String)))
 }
 
 pub fn component() -> lustre.App(Nil, Model, Message) {
@@ -49,19 +53,32 @@ fn view(model: Model) -> element.Element(Message) {
           attribute.value(current_name),
           event.on_input(UserInputtedName),
         ]),
-        html.button([
-          event.on_click(UserSubmittedName),
-        ], [html.text("Submit")])
+        html.button(
+          [
+            event.on_click(UserSubmittedName),
+          ],
+          [html.text("Submit")],
+        ),
       ])
-    Voting(name:) ->
-      html.div([], [html.h1([], [html.text("Hello " <> name <> "!")])])
+    Voting(name:, current_message:, messages:) ->
+      html.div([], [
+        html.h1([], [html.text("Hello " <> name <> "!")]),
+        html.div([], {
+          use #(name, msg) <- list.map(messages)
+          html.text(name <> ": " <> msg)
+        }),
+        html.input([attribute.type_("text"), attribute.value(current_message), event.on_input(VoterInputtedMessage)])
+      ])
   }
 }
 
 fn update(model: Model, msg: Message) -> Model {
   case model, msg {
     LogIn(..), UserInputtedName(name) -> LogIn(name)
-    LogIn(current_name:), UserSubmittedName -> Voting(name: current_name)
+    LogIn(current_name:), UserSubmittedName ->
+      Voting(name: current_name, current_message: "", messages: [])
+    Voting(..), VoterInputtedMessage(message) -> Voting(..model, current_message: message)
+    Voting(..), VoterSentMessage -> todo
     _, NoOp -> model
     _, _ -> {
       echo model

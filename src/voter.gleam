@@ -1,3 +1,4 @@
+import lustre/effect
 import gleam/erlang/process
 import gleam/list
 import gleam/otp/factory_supervisor
@@ -27,7 +28,7 @@ pub type Model {
 }
 
 pub fn component() -> lustre.App(Nil, Model, Message) {
-  lustre.simple(init, update, view)
+  lustre.application(init, update, view)
 }
 
 pub fn factory_supervised(
@@ -80,24 +81,23 @@ fn view(model: Model) -> element.Element(Message) {
   }
 }
 
-fn update(model: Model, msg: Message) -> Model {
-  case model, msg {
+fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
+  #(case model, msg {
     LogIn(..), UserInputtedName(name) -> LogIn(name)
     LogIn(current_name:), UserSubmittedName ->
       Voting(name: current_name, current_message: "", messages: [])
     Voting(..), VoterInputtedMessage(message) ->
       Voting(..model, current_message: message)
-    Voting(..), VoterSentMessage -> todo
     _, NoOp -> model
     _, _ -> {
       echo model
       echo msg
       panic as "Invalid combination"
     }
-  }
+  }, effect.none())
 }
 
-fn init(_: Nil) -> Model {
+fn init(_: Nil) -> #(Model, effect.Effect(Message)) {
   echo "Started new voter"
-  LogIn("")
+  #(LogIn(""), effect.none())
 }

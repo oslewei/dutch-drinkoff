@@ -19,7 +19,11 @@ pub type Message {
 
 pub type Model {
   LogIn(current_name: String)
-  Voting(name: String, current_message: String, messages: List(#(String, String)))
+  Voting(
+    name: String,
+    current_message: String,
+    messages: List(#(String, String)),
+  )
 }
 
 pub fn component() -> lustre.App(Nil, Model, Message) {
@@ -67,7 +71,11 @@ fn view(model: Model) -> element.Element(Message) {
           use #(name, msg) <- list.map(messages)
           html.text(name <> ": " <> msg)
         }),
-        html.input([attribute.type_("text"), attribute.value(current_message), event.on_input(VoterInputtedMessage)])
+        html.input([
+          attribute.type_("text"),
+          attribute.value(current_message),
+          event.on_input(VoterInputtedMessage),
+        ]),
       ])
   }
 }
@@ -77,7 +85,8 @@ fn update(model: Model, msg: Message) -> Model {
     LogIn(..), UserInputtedName(name) -> LogIn(name)
     LogIn(current_name:), UserSubmittedName ->
       Voting(name: current_name, current_message: "", messages: [])
-    Voting(..), VoterInputtedMessage(message) -> Voting(..model, current_message: message)
+    Voting(..), VoterInputtedMessage(message) ->
+      Voting(..model, current_message: message)
     Voting(..), VoterSentMessage -> todo
     _, NoOp -> model
     _, _ -> {

@@ -52,7 +52,7 @@ pub fn factory_supervised(
 
 fn view(model: Model) -> element.Element(Message) {
   case model {
-    Dashboard -> html.h1([], [html.text("Welcome")])
+    Dashboard -> html.h1([], [html.text("Welcome Admin")])
     LoggedOut(current_password:, current_username:, wrong_password:) ->
       html.div([], [
         html.input([

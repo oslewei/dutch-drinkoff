@@ -1,3 +1,5 @@
+import admin_socket
+import voter_socket
 import admin
 import state
 import gleam/otp/static_supervisor
@@ -65,76 +67,6 @@ fn serve_runtime() -> Response(ResponseData) {
 
 type SupervisorName(a) = process.Name(factory_supervisor.Message(Nil, Subject(lustre.RuntimeMessage(a))))
 
-type Socket(a) {
-  Socket(
-    component: process.Subject(lustre.RuntimeMessage(a)),
-    self: Subject(server_component.ClientMessage(a)),
-  )
-}
-
-fn socket_init(runtime_name: SupervisorName(a)) -> #(Socket(a), option.Option(process.Selector(server_component.ClientMessage(a)))) {
-  let assert Ok(component) = factory_supervisor.get_by_name(runtime_name)
-  |> factory_supervisor.start_child(Nil)
-
-  let self = process.new_subject()
-  let selector =
-    process.new_selector()
-    |> process.select(self)
-
-  server_component.register_subject(self)
-  |> process.send(component.data, _)
-
-  #(Socket(component: component.data, self:), Some(selector))
-}
-
-fn socket_handler(
-  state: Socket(a),
-  message: mist.WebsocketMessage(server_component.ClientMessage(a)),
-  connection: mist.WebsocketConnection,
-) {
-  case message {
-    mist.Text(json) -> {
-      case json.parse(json, server_component.runtime_message_decoder()) {
-        Ok(runtime_message) -> process.send(state.component, runtime_message)
-        Error(_) -> Nil
-      }
-
-      mist.continue(state)
-    }
-    mist.Binary(_) -> mist.continue(state)
-    mist.Custom(client_message) -> {
-      let json = server_component.client_message_to_json(client_message)
-      let assert Ok(_) = mist.send_text_frame(connection, json.to_string(json))
-
-      mist.continue(state)
-    }
-    mist.Closed | mist.Shutdown -> mist.stop()
-  }
-}
-
-fn socket_close(state: Socket(a)) {
-  lustre.shutdown()
-  |> process.send(state.component, _)
-}
-
-fn serve_voter(request: Request(Connection), voter_factory_name: SupervisorName(voter.Message)) -> Response(ResponseData) {
-  mist.websocket(
-    request:,
-    on_init: fn(_) {socket_init(voter_factory_name)},
-    handler: socket_handler,
-    on_close: socket_close,
-  )
-}
-
-fn serve_admin(request: Request(Connection), admin_factory_name: SupervisorName(admin.Message)) {
-  mist.websocket(
-    request:,
-    on_init: fn(_) {socket_init(admin_factory_name)},
-    handler: socket_handler,
-    on_close: socket_close,
-  )
-}
-
 fn not_found() -> Response(ResponseData) {
   response.new(404)
   |> response.set_body(mist.Bytes(bytes_tree.new()))
@@ -144,11 +76,11 @@ fn handler(request: Request(Connection), voter_factory_name: SupervisorName(vote
   case request.path_segments(request) {
     [] -> serve_html(False)
     ["lustre", "runtime.mjs"] -> serve_runtime()
-    ["ws"] -> serve_voter(request, voter_factory_name)
+    ["ws"] -> voter_socket.serve_voter(request, voter_factory_name)
     ["admin", ..rest] ->
       case rest {
         [] -> serve_html(True)
-        ["ws"] -> serve_admin(request, admin_factory_name)
+        ["ws"] -> admin_socket.serve_admin(request, admin_factory_name)
         _ -> not_found()
       }
     _ -> {

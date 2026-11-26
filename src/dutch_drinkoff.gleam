@@ -29,6 +29,7 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
           attribute.name("viewport"),
           attribute.content("width=device-width, initial-scale=1"),
         ]),
+        html.link([attribute.rel("stylesheet"), attribute.href("/main.css")]),
         html.title([], "Dutch Drinkoff"),
         html.script(
           [attribute.type_("module"), attribute.src("/lustre/runtime.mjs")],
@@ -59,27 +60,29 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
 }
 
 fn serve_runtime() -> Response(ResponseData) {
-  let assert Ok(priv) = application.priv_directory("lustre")
-  let file_path = priv <> "/static/lustre-server-component.mjs"
+  serve_file(
+    "lustre",
+    "/static/lustre-server-component.mjs",
+    "application/javascript"
+  )
+}
+
+fn serve_file(priv_directory: String, file: String, content_type: String) -> Response(ResponseData) {
+  let assert Ok(priv) = application.priv_directory(priv_directory)
+  let file_path = priv <> file
 
   case mist.send_file(file_path, offset: 0, limit: None) {
     Ok(file) -> {
       response.new(200)
-      |> response.set_header("content-type", "application/javascript")
+      |> response.set_header("content-type", content_type)
       |> response.set_body(file)
     }
     Error(error) -> {
       echo error
-      response.new(500)
-      |> response.set_body(mist.Bytes(bytes_tree.new()))
+      not_found()
     }
   }
 }
-
-// type SupervisorName(a) =
-//   process.Name(
-//     factory_supervisor.Message(StartArg, Subject(lustre.RuntimeMessage(a))),
-//   )
 
 fn not_found() -> Response(ResponseData) {
   response.new(404)
@@ -96,6 +99,7 @@ fn handler(
     [] -> serve_html(False)
     ["lustre", "runtime.mjs"] -> serve_runtime()
     ["ws"] -> voter_socket.serve_voter(request, voter_factory_name, state_name)
+    ["main.css"] -> serve_file("dutch_drinkoff", "/main.css", "text/css")
     ["admin", ..rest] ->
       case rest {
         [] -> serve_html(True)
@@ -103,7 +107,7 @@ fn handler(
         _ -> not_found()
       }
     _ -> {
-      echo request
+      echo request.path
       not_found()
     }
   }

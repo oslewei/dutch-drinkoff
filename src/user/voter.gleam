@@ -8,24 +8,30 @@ import lustre/effect
 import lustre/element
 import lustre/element/html
 import lustre/event
+import lustre/server_component
+import state/protocol
 import state/state
 
 pub type Message {
   NoOp
+  StateChanged
   UserInputtedName(name: String)
   UserSubmittedName
   VoterInputtedMessage(message: String)
   VoterSentMessage
-  SystemReceivedMessage(message: #(String, String))
 }
 
-pub type Model {
+pub type Page {
   LogIn(current_name: String)
   Voting(
     name: String,
     current_message: String,
     messages: List(#(String, String)),
   )
+}
+
+pub type Model {
+  Model(state_name: process.Name(state.Message), page: Page)
 }
 
 pub fn component() -> lustre.App(StartArguments, Model, Message) {
@@ -59,7 +65,8 @@ pub fn factory_supervised(
 }
 
 fn view(model: Model) -> element.Element(Message) {
-  case model {
+  let Model(state_name: _, page:) = model
+  case page {
     LogIn(current_name) ->
       html.div([], [
         html.input([
@@ -77,38 +84,81 @@ fn view(model: Model) -> element.Element(Message) {
     Voting(name:, current_message:, messages:) ->
       html.div([], [
         html.h1([], [html.text("Hello " <> name <> "!")]),
-        html.div([], {
+        html.div([
+          attribute.class("list")
+        ], {
           use #(name, msg) <- list.map(messages)
-          html.text(name <> ": " <> msg)
+          html.div([], [html.text(name <> ": " <> msg)])
         }),
         html.input([
           attribute.type_("text"),
           attribute.value(current_message),
           event.on_input(VoterInputtedMessage),
         ]),
+        html.button([event.on_click(VoterSentMessage)], [html.text("Submit")]),
       ])
   }
 }
 
 fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
-  #(
-    case model, msg {
-      LogIn(..), UserInputtedName(name) -> LogIn(name)
-      LogIn(current_name:), UserSubmittedName -> {
-        Voting(name: current_name, current_message: "", messages: [])
-      }
-      Voting(..), VoterInputtedMessage(message) ->
-        Voting(..model, current_message: message)
-      Voting(..), VoterSentMessage -> todo
-      _, NoOp -> model
-      _, _ -> {
-        echo model
-        echo msg
-        panic as "Invalid combination"
-      }
-    },
-    effect.none(),
-  )
+  let Model(state_name:, page:) = model
+  case page, msg {
+    LogIn(..), UserInputtedName(name) -> #(
+      Model(..model, page: LogIn(name)),
+      effect.none(),
+    )
+    // submitted the name
+    LogIn(current_name:), UserSubmittedName -> {
+      #(
+        Model(
+          ..model,
+          page: Voting(name: current_name, current_message: "", messages: []),
+        ),
+        server_component.select(fn(_dispatch, subject) {
+          let state_subject = process.named_subject(state_name)
+          process.send(
+            state_subject,
+            state.RegisterListener(process.self(), subject),
+          )
+
+          process.new_selector()
+          |> process.select_map(subject, fn(_msg) { StateChanged })
+        }),
+      )
+    }
+
+    Voting(..), VoterInputtedMessage(message) -> {
+      #(
+        Model(..model, page: Voting(..page, current_message: message)),
+        effect.none(),
+      )
+    }
+    Voting(..), VoterSentMessage -> {
+      process.named_subject(state_name)
+      |> process.send(state.AddMessage(#(page.name, page.current_message)))
+
+      #(model, effect.none())
+    }
+    // the messages only get updated when the messages is added, this is slow shoul be something less O(n)
+    Voting(..), StateChanged -> {
+      // just wait forever
+      // TODO: make this timeout somehow
+      let state =
+        process.named_subject(state_name)
+        |> process.call_forever(state.GetState)
+
+      #(
+        Model(..model, page: Voting(..page, messages: state.messages)),
+        effect.none(),
+      )
+    }
+    // I dont like tha tthis is a runtime error but whatever
+    _, _ -> {
+      echo model
+      echo msg
+      panic as "Invalid combination"
+    }
+  }
 }
 
 pub type StartArguments {
@@ -117,5 +167,8 @@ pub type StartArguments {
 
 fn init(start_arguments: StartArguments) -> #(Model, effect.Effect(Message)) {
   echo "Started new voter"
-  #(LogIn(""), effect.none())
+  #(
+    Model(state_name: start_arguments.state_name, page: LogIn("")),
+    effect.none(),
+  )
 }

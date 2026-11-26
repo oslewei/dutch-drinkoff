@@ -1,9 +1,11 @@
 import gleam/dict
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision
 import gleam/string
+import logging
 import lustre
 import lustre/attribute
 import lustre/effect
@@ -176,6 +178,8 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
         && current_password == correct_password
       {
         True -> {
+          logging.log(logging.Info, "Admin logged in")
+
           let state_subject = process.named_subject(state_name)
 
           #(
@@ -204,17 +208,24 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
             ]),
           )
         }
-        False -> #(
-          Model(
-            ..model,
-            page: LoggedOut(
-              current_username: "",
-              current_password: "",
-              wrong_password: True,
+        False -> {
+          logging.log(
+            logging.Warning,
+            "Admin login failed for username: " <> current_username,
+          )
+
+          #(
+            Model(
+              ..model,
+              page: LoggedOut(
+                current_username: "",
+                current_password: "",
+                wrong_password: True,
+              ),
             ),
-          ),
-          effect.none(),
-        )
+            effect.none(),
+          )
+        }
       }
     Dashboard(..), UserTypedCandidateName(name) -> #(
       Model(..model, page: Dashboard(..page, candidate_name: name)),
@@ -228,6 +239,15 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
       case string.trim(page.candidate_name), string.trim(page.drink_title) {
         "", _ | _, "" -> #(model, effect.none())
         name, title -> {
+          logging.log(
+            logging.Info,
+            "Admin added candidate \""
+              <> name
+              <> "\" with drink \""
+              <> title
+              <> "\"",
+          )
+
           process.named_subject(state_name)
           |> process.send(state.AddCandidate(name, title))
 
@@ -241,6 +261,8 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
         }
       }
     Dashboard(..), UserSubmittedRound -> {
+      logging.log(logging.Info, "Admin started a new round")
+
       process.named_subject(state_name)
       |> process.send(state.AddRound)
 
@@ -251,24 +273,26 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
         process.named_subject(state_name)
         |> process.call_forever(state.GetCurrentround)
 
-      #(
-        Model(
-          ..model,
-          page: Dashboard(..page, candidates: dict.values(current_round.candidates)),
-        ),
-        effect.none(),
+      let candidates = dict.values(current_round.candidates)
+
+      logging.log(
+        logging.Debug,
+        "Admin dashboard refreshed, "
+          <> int.to_string(list.length(candidates))
+          <> " candidate(s)",
       )
+
+      #(Model(..model, page: Dashboard(..page, candidates:)), effect.none())
     }
     _, _ -> {
-      echo model
-      echo msg
+      logging.log(logging.Error, "Invalid admin event: " <> string.inspect(msg))
       panic as "invalid combination of event and model"
     }
   }
 }
 
 fn init(start_arguments: StartArguments) -> #(Model, effect.Effect(Message)) {
-  echo "Started new Admin"
+  logging.log(logging.Info, "Started new Admin component")
   #(
     Model(
       state_name: start_arguments.state_name,

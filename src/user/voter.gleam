@@ -1,11 +1,14 @@
-import gleam/json
+import gleam/dict
 import gleam/dynamic
 import gleam/dynamic/decode
-import gleam/dict
 import gleam/erlang/process
+import gleam/int
+import gleam/json
 import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision
+import gleam/string
+import logging
 import lustre
 import lustre/attribute
 import lustre/effect
@@ -80,22 +83,27 @@ fn view(model: Model) -> element.Element(Message) {
   let Model(state_name: _, page:) = model
   case page {
     LogIn(current_name) ->
-      html.div([
-        server_component.include(event.on("voter-name", decode_name()),["detail"]),
-        attribute.id("voter-event-target")
-      ], [
-        html.input([
-          attribute.type_("text"),
-          attribute.value(current_name),
-          event.on_input(UserInputtedName),
-        ]),
-        html.button(
-          [
-            event.on_click(UserSubmittedName),
-          ],
-          [html.text("Submit")],
-        ),
-      ])
+      html.div(
+        [
+          server_component.include(event.on("voter-name", decode_name()), [
+            "detail",
+          ]),
+          attribute.id("voter-event-target"),
+        ],
+        [
+          html.input([
+            attribute.type_("text"),
+            attribute.value(current_name),
+            event.on_input(UserInputtedName),
+          ]),
+          html.button(
+            [
+              event.on_click(UserSubmittedName),
+            ],
+            [html.text("Submit")],
+          ),
+        ],
+      )
     Voting(name:, current_message:, messages:, candidates:) ->
       html.div([], [
         html.button([event.on_click(LogOut)], [html.text("Logout")]),
@@ -130,12 +138,20 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
       Model(..model, page: LogIn(name)),
       effect.none(),
     )
-    Voting(..), LogOut -> #(
-      Model(..model, page: LogIn("")),
-      server_component.emit("clear-voter-name", json.string("")),
-    )
+    Voting(..), LogOut -> {
+      logging.log(logging.Info, "Voter logged out")
+
+      #(
+        Model(..model, page: LogIn("")),
+        server_component.emit("clear-voter-name", json.string("")),
+      )
+    }
     // submitted the name
-    LogIn(current_name:), UserSubmittedName | LogIn(..), PageFoundName(name: current_name) -> {
+    LogIn(current_name:), UserSubmittedName
+    | LogIn(..), PageFoundName(name: current_name)
+    -> {
+      logging.log(logging.Info, "Voter logged in as " <> current_name)
+
       let state_subject = process.named_subject(state_name)
 
       #(
@@ -175,6 +191,8 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
       )
     }
     Voting(..), VoterSentMessage -> {
+      logging.log(logging.Info, "Voter \"" <> page.name <> "\" sent a message")
+
       process.named_subject(state_name)
       |> process.send(state.AddMessage(#(page.name, page.current_message)))
 
@@ -188,22 +206,26 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
         process.named_subject(state_name)
         |> process.call_forever(state.GetCurrentround)
 
+      let messages = current_round.messages
+      let candidates = dict.values(current_round.candidates)
+
+      logging.log(
+        logging.Debug,
+        "Voter view refreshed, "
+          <> int.to_string(list.length(messages))
+          <> " message(s) and "
+          <> int.to_string(list.length(candidates))
+          <> " candidate(s)",
+      )
+
       #(
-        Model(
-          ..model,
-          page: Voting(
-            ..page,
-            messages: current_round.messages,
-            candidates: dict.values(current_round.candidates),
-          ),
-        ),
+        Model(..model, page: Voting(..page, messages:, candidates:)),
         effect.none(),
       )
     }
     // I dont like tha tthis is a runtime error but whatever
     _, _ -> {
-      echo model
-      echo msg
+      logging.log(logging.Error, "Invalid voter event: " <> string.inspect(msg))
       panic as "Invalid combination"
     }
   }
@@ -214,7 +236,7 @@ pub type StartArguments {
 }
 
 fn init(start_arguments: StartArguments) -> #(Model, effect.Effect(Message)) {
-  echo "Started new voter"
+  logging.log(logging.Info, "Started new voter component")
   #(
     Model(state_name: start_arguments.state_name, page: LogIn("")),
     effect.none(),

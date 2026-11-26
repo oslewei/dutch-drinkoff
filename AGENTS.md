@@ -1,3 +1,69 @@
+## Project Overview
+
+`dutch_drinkoff` is a Gleam (Erlang target) web app for running a live drink-off:
+a host uses an admin dashboard to add candidates (name + drink title) and start
+rounds, while participants log in by name on the voter page and post messages
+that are broadcast in real time.
+
+### Stack
+
+- **Gleam 1.19.x, Erlang target** — shipped with `gleam export erlang-shipment`.
+- **Mist** — HTTP server and WebSocket handling.
+- **Lustre** — UI via `lustre/server_component` (server-rendered components).
+- **gleam_otp / gleam_erlang** — supervision trees, actors, `factory_supervisor`.
+- **gleam_http, gleam_json** — request/response types and JSON framing.
+- **youid** — UUIDs for candidate keys.
+- **storail** — declared dependency, not yet used in `src/`.
+- **gleeunit + simplifile** — test runner and file assertions.
+
+### Layout
+
+- `src/dutch_drinkoff.gleam` — entry point: supervisor tree (state + voter/admin
+  factories), Mist routes, HTML shell, static file serving.
+- `src/state/state.gleam` — central `state` actor holding current round, past
+  rounds, candidates, messages, and registered listeners; broadcasts
+  `StateChanged` to them and monitors listeners for cleanup.
+- `src/state/protocol.gleam` — listener notification message type.
+- `src/user/voter.gleam` — voter Lustre app: name login, message feed, candidate list.
+- `src/user/admin.gleam` — admin Lustre app: login (hard-coded `admin` /
+  `password`), candidate and round management.
+- `src/user/viewer.gleam` — empty placeholder.
+- `src/voter_socket.gleam`, `src/admin_socket.gleam` — Mist WebSocket glue:
+  start a Lustre runtime per connection from the factory and bridge frames ↔
+  runtime messages.
+- `priv/main.css` — stylesheet.
+- `test/` — gleeunit tests; `.github/workflows/test.yml` runs deps download,
+  tests, and format check.
+
+### Routes
+
+| Route | Purpose |
+| --- | --- |
+| `GET /` | Voter HTML shell (server component on `/ws`) |
+| `GET /admin` | Admin HTML shell (server component on `/admin/ws`) |
+| `GET /ws` | Voter WebSocket |
+| `GET /admin/ws` | Admin WebSocket |
+| `GET /main.css` | Stylesheet |
+| `GET /lustre/runtime.mjs` | Lustre client runtime |
+
+### Commands
+
+```sh
+gleam run                        # start server (localhost:4000)
+gleam test                       # run gleeunit tests
+gleam format src test            # format
+gleam export erlang-shipment     # build release (see Dockerfile)
+```
+
+### Conventions
+
+- All shared state goes through the `state` actor; UIs register a listener
+  subject and re-query with `state.GetCurrentround` on `StateChanged`.
+- Voter name persists in `localStorage` and is re-seeded by a client `voter-name`
+  custom event.
+- Admin credentials are hard-coded constants in `src/user/admin.gleam`.
+- `echo` is used freely for logging; `panic` is used for invalid model/message combinations.
+
 ## Use the Gleam Core Libraries
 
 When writing Gleam code, prefer the official Gleam core libraries over implementing functionality yourself or introducing alternative dependencies.

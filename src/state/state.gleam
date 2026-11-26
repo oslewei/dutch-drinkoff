@@ -1,9 +1,12 @@
-import youid/uuid
 import gleam/dict
 import gleam/erlang/process
+import gleam/int
+import gleam/list
 import gleam/otp/actor
 import gleam/otp/supervision
+import logging
 import state/protocol
+import youid/uuid
 
 pub type Model {
   // #(name, value)
@@ -50,6 +53,13 @@ pub type Message {
 }
 
 fn notify_listeners(model: Model) {
+  logging.log(
+    logging.Debug,
+    "Broadcasting state change to "
+      <> int.to_string(dict.size(model.listeners))
+      <> " listener(s)",
+  )
+
   dict.each(model.listeners, fn(_k, v) {
     process.send(v, protocol.Statechanged)
   })
@@ -62,24 +72,55 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
   case message {
     RegisterListener(pid, voter) -> {
       let _monitor = process.monitor(pid)
+      let listeners = dict.insert(listeners, pid, voter)
 
-      actor.continue(
-        Model(..model, listeners: dict.insert(listeners, pid, voter)),
+      logging.log(
+        logging.Debug,
+        "Registered listener, "
+          <> int.to_string(dict.size(listeners))
+          <> " listener(s) connected",
       )
+
+      actor.continue(Model(..model, listeners:))
     }
-    DeregsiterListener(pid) ->
-      actor.continue(Model(..model, listeners: dict.delete(listeners, pid)))
-    AddMessage(message) -> {
+    DeregsiterListener(pid) -> {
+      let remaining = dict.delete(listeners, pid)
+
+      logging.log(
+        logging.Debug,
+        "Removed listener, "
+          <> int.to_string(dict.size(remaining))
+          <> " listener(s) connected",
+      )
+
+      actor.continue(Model(..model, listeners: remaining))
+    }
+    AddMessage(#(name, message_text)) -> {
+      logging.log(logging.Info, "New message from " <> name)
+
       notify_listeners(model)
       actor.continue(
         Model(
           ..model,
-          state: State(..state, current_round: Round(..current_round, messages: [message, ..current_round.messages])),
+          state: State(
+            ..state,
+            current_round: Round(..current_round, messages: [
+              #(name, message_text),
+              ..current_round.messages
+            ]),
+          ),
         ),
       )
     }
     AddCandidate(name:, drink_title:) -> {
-      echo "Added new candidate: " <> name
+      logging.log(
+        logging.Info,
+        "Added new candidate \""
+          <> name
+          <> "\" with drink \""
+          <> drink_title
+          <> "\"",
+      )
       notify_listeners(model)
 
       let candidate = Candidate(name:, drink_title:)
@@ -87,10 +128,15 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
       actor.continue(
         Model(
           ..model,
-          state: State(..state,
+          state: State(
+            ..state,
             current_round: Round(
               ..current_round,
-              candidates: dict.insert(current_round.candidates, uuid.v4(), candidate)
+              candidates: dict.insert(
+                current_round.candidates,
+                uuid.v4(),
+                candidate,
+              ),
             ),
           ),
         ),
@@ -98,22 +144,36 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
     }
 
     AddRound -> {
+      logging.log(
+        logging.Info,
+        "Starting new round, "
+          <> int.to_string(dict.size(current_round.candidates))
+          <> " candidate(s) in the previous round, "
+          <> int.to_string(list.length(past_rounds) + 1)
+          <> " past round(s)",
+      )
       notify_listeners(model)
 
       actor.continue(
         Model(
           ..model,
           state: State(
-            current_round: Round(
-              messages: [],
-              candidates: dict.new()
-            ),
-            past_rounds: [current_round, ..past_rounds]
+            current_round: Round(messages: [], candidates: dict.new()),
+            past_rounds: [current_round, ..past_rounds],
           ),
         ),
       )
     }
     GetCurrentround(ret) -> {
+      logging.log(
+        logging.Debug,
+        "Current round requested, "
+          <> int.to_string(dict.size(current_round.candidates))
+          <> " candidate(s) and "
+          <> int.to_string(list.length(current_round.messages))
+          <> " message(s)",
+      )
+
       process.send(ret, model.state.current_round)
       actor.continue(model)
     }
@@ -126,9 +186,12 @@ pub fn start(name: process.Name(Message)) {
       process.new_selector()
       |> process.select_monitors(fn(down) {
         let assert process.ProcessDown(pid:, ..) = down
+        logging.log(logging.Debug, "Listener process went down, removing it")
         DeregsiterListener(pid)
       })
       |> process.select(subj)
+
+    logging.log(logging.Info, "State actor started")
 
     Ok(
       actor.initialised(Model(

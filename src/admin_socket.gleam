@@ -4,6 +4,8 @@ import gleam/http/response
 import gleam/json
 import gleam/option.{Some}
 import gleam/otp/factory_supervisor
+import gleam/string
+import logging
 import lustre
 import lustre/server_component
 import mist
@@ -36,6 +38,8 @@ fn socket_init(
     factory_supervisor.get_by_name(runtime_name)
     |> factory_supervisor.start_child(admin.StartArguments(state_name))
 
+  logging.log(logging.Info, "Admin websocket opened")
+
   let self = process.new_subject()
   let selector =
     process.new_selector()
@@ -56,7 +60,13 @@ fn socket_handler(
     mist.Text(json) -> {
       case json.parse(json, server_component.runtime_message_decoder()) {
         Ok(runtime_message) -> process.send(state.component, runtime_message)
-        Error(_) -> Nil
+        Error(error) -> {
+          logging.log(
+            logging.Warning,
+            "Invalid admin websocket message: " <> string.inspect(error),
+          )
+          Nil
+        }
       }
 
       mist.continue(state)
@@ -73,6 +83,8 @@ fn socket_handler(
 }
 
 fn socket_close(state: VoterSocket) {
+  logging.log(logging.Info, "Admin websocket closed")
+
   lustre.shutdown()
   |> process.send(state.component, _)
 }

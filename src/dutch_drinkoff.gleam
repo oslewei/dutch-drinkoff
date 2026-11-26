@@ -9,6 +9,8 @@ import gleam/json
 import gleam/option.{None, Some}
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor
+import gleam/string
+import logging
 import lustre.{type Runtime}
 import lustre/attribute
 import lustre/element
@@ -114,7 +116,13 @@ fn serve_file(
       |> response.set_body(file)
     }
     Error(error) -> {
-      echo error
+      logging.log(
+        logging.Error,
+        "Failed to serve file \""
+          <> file_path
+          <> "\": "
+          <> string.inspect(error),
+      )
       not_found()
     }
   }
@@ -131,6 +139,11 @@ fn handler(
   admin_factory_name: admin.SupervisorName,
   state_name: process.Name(state.Message),
 ) -> Response(ResponseData) {
+  logging.log(
+    logging.Debug,
+    "Request " <> string.inspect(request.method) <> " " <> request.path,
+  )
+
   case request.path_segments(request) {
     [] -> serve_html(False)
     ["lustre", "runtime.mjs"] -> serve_runtime()
@@ -141,16 +154,24 @@ fn handler(
         [] -> serve_html(True)
         ["ws"] ->
           admin_socket.serve_admin(request, admin_factory_name, state_name)
-        _ -> not_found()
+        _ -> {
+          logging.log(logging.Warning, "Unknown admin route: " <> request.path)
+          not_found()
+        }
       }
     _ -> {
-      echo request.path
+      logging.log(logging.Warning, "Unknown route: " <> request.path)
       not_found()
     }
   }
 }
 
 pub fn main() -> Nil {
+  logging.configure()
+  logging.set_level(logging.Info)
+
+  logging.log(logging.Info, "Starting Dutch Drinkoff")
+
   let voter_factory_name: voter.SupervisorName =
     process.new_name("voter_factory")
   let admin_factory_name: admin.SupervisorName =
@@ -164,10 +185,14 @@ pub fn main() -> Nil {
     |> static_supervisor.add(admin.factory_supervised(admin_factory_name))
     |> static_supervisor.start
 
+  logging.log(logging.Info, "State, voter and admin supervisors started")
+
   let assert Ok(_) =
     mist.new(handler(_, voter_factory_name, admin_factory_name, state_name))
     |> mist.bind("localhost")
     |> mist.start
+
+  logging.log(logging.Info, "Listening on http://localhost:4000")
 
   process.sleep_forever()
 }

@@ -69,7 +69,7 @@ pub type Message {
 
   StartRound
 
-  GetCurrentround(process.Subject(Round))
+  GetCurrentRound(process.Subject(Round))
 
   GetState(process.Subject(State))
 }
@@ -447,7 +447,7 @@ fn handler(
 
       actor.continue(Model(..model, state: new_state))
     }
-    GetCurrentround(ret) -> {
+    GetCurrentRound(ret) -> {
       logging.log(
         logging.Debug,
         "Current round requested, "

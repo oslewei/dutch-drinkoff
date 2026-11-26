@@ -19,10 +19,23 @@ import lustre/server_component
 import mist.{type Connection, type ResponseData}
 import state/state
 import user/admin
+import user/viewer
 import user/voter
+import viewer_socket
 import voter_socket
 
-fn serve_html(admin: Bool) -> Response(ResponseData) {
+type Page {
+  Voter
+  Admin
+  Viewer
+}
+
+fn serve_html(page: Page) -> Response(ResponseData) {
+  let is_voter = case page {
+    Voter -> True
+    _ -> False
+  }
+
   let script =
     "
     const component = document.querySelector('#server-component');
@@ -50,13 +63,13 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
       localStorage.removeItem('voter-name');
     });
     "
-  let draggable_script = case admin {
-    True -> element.none()
-    False ->
+  let draggable_script = case is_voter {
+    True ->
       html.script(
         [attribute.type_("module"), attribute.src("/draggable.js")],
         "",
       )
+    False -> element.none()
   }
 
   let html =
@@ -78,19 +91,17 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
         server_component.element(
           [
             attribute.id("server-component"),
-            server_component.route(
-              case admin {
-                True -> "/admin"
-                False -> ""
-              }
-              <> "/ws",
-            ),
+            server_component.route(case page {
+              Voter -> "/ws"
+              Admin -> "/admin/ws"
+              Viewer -> "/viewer/ws"
+            }),
           ],
           [],
         ),
-        html.script([], case admin {
-          True -> ""
-          False -> script
+        html.script([], case is_voter {
+          True -> script
+          False -> ""
         }),
         draggable_script,
       ]),
@@ -149,6 +160,7 @@ fn handler(
   request: Request(Connection),
   voter_factory_name: voter.SupervisorName,
   admin_factory_name: admin.SupervisorName,
+  viewer_factory_name: viewer.SupervisorName,
   state_name: process.Name(state.Message),
 ) -> Response(ResponseData) {
   logging.log(
@@ -157,15 +169,18 @@ fn handler(
   )
 
   case request.path_segments(request) {
-    [] -> serve_html(False)
+    [] -> serve_html(Voter)
     ["lustre", "runtime.mjs"] -> serve_runtime()
     ["ws"] -> voter_socket.serve_voter(request, voter_factory_name, state_name)
     ["main.css"] -> serve_file("dutch_drinkoff", "/main.css", "text/css")
     ["draggable.js"] ->
       serve_file("dutch_drinkoff", "/draggable.js", "application/javascript")
+    ["viewer"] -> serve_html(Viewer)
+    ["viewer", "ws"] ->
+      viewer_socket.serve_viewer(request, viewer_factory_name, state_name)
     ["admin", ..rest] ->
       case rest {
-        [] -> serve_html(True)
+        [] -> serve_html(Admin)
         ["ws"] ->
           admin_socket.serve_admin(request, admin_factory_name, state_name)
         _ -> {
@@ -190,6 +205,8 @@ pub fn main() -> Nil {
     process.new_name("voter_factory")
   let admin_factory_name: admin.SupervisorName =
     process.new_name("admin_factory")
+  let viewer_factory_name: viewer.SupervisorName =
+    process.new_name("viewer_factory")
   let state_name: process.Name(state.Message) = process.new_name("state")
 
   let assert Ok(_main_supervisor) =
@@ -197,12 +214,22 @@ pub fn main() -> Nil {
     |> static_supervisor.add(state.supervised(state_name, state.storage_path))
     |> static_supervisor.add(voter.factory_supervised(voter_factory_name))
     |> static_supervisor.add(admin.factory_supervised(admin_factory_name))
+    |> static_supervisor.add(viewer.factory_supervised(viewer_factory_name))
     |> static_supervisor.start
 
-  logging.log(logging.Info, "State, voter and admin supervisors started")
+  logging.log(
+    logging.Info,
+    "State, voter, admin and viewer supervisors started",
+  )
 
   let assert Ok(_) =
-    mist.new(handler(_, voter_factory_name, admin_factory_name, state_name))
+    mist.new(handler(
+      _,
+      voter_factory_name,
+      admin_factory_name,
+      viewer_factory_name,
+      state_name,
+    ))
     |> mist.bind("localhost")
     |> mist.start
 

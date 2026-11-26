@@ -299,3 +299,35 @@ body {
 .message-text {
     color: #323f4b;
 }
+
+.viewer {
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+.viewer-round {
+    margin-top: 16px;
+}
+
+.viewer-candidates {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.viewer-candidate {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    background: #ffffff;
+    border: 1px solid #d9e2ec;
+    border-radius: 6px;
+}
+
+.viewer-points {
+    margin-left: auto;
+    font-weight: 600;
+    color: #2563eb;
+    font-variant-numeric: tabular-nums;
+}

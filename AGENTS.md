@@ -19,7 +19,7 @@ that are broadcast in real time.
 
 ### Layout
 
-- `src/dutch_drinkoff.gleam` — entry point: supervisor tree (state + voter/admin
+- `src/dutch_drinkoff.gleam` — entry point: supervisor tree (state + voter/admin/viewer
   factories), Mist routes, HTML shell, static file serving.
 - `src/state/state.gleam` — central `state` actor holding current round (with
   its `started` flag), past rounds, candidates, messages, votes, and registered
@@ -38,10 +38,11 @@ that are broadcast in real time.
   `password`), candidate and round management (create a round, add candidates,
   then start it), and a past-rounds history showing each round's candidates,
   messages, and vote count.
-- `src/user/viewer.gleam` — empty placeholder.
-- `src/voter_socket.gleam`, `src/admin_socket.gleam` — Mist WebSocket glue:
-  start a Lustre runtime per connection from the factory and bridge frames ↔
-  runtime messages.
+- `src/user/viewer.gleam` — read-only viewer Lustre app: shows the current round
+  and candidates ranked by their aggregated points from all saved votes.
+- `src/voter_socket.gleam`, `src/admin_socket.gleam`, `src/viewer_socket.gleam` —
+  Mist WebSocket glue: start a Lustre runtime per connection from the factory
+  and bridge frames ↔ runtime messages.
 - `priv/main.css` — stylesheet.
 - `test/` — gleeunit tests; `.github/workflows/test.yml` runs deps download,
   tests, and format check.
@@ -52,8 +53,10 @@ that are broadcast in real time.
 | --- | --- |
 | `GET /` | Voter HTML shell (server component on `/ws`) |
 | `GET /admin` | Admin HTML shell (server component on `/admin/ws`) |
+| `GET /viewer` | Viewer HTML shell (server component on `/viewer/ws`) |
 | `GET /ws` | Voter WebSocket |
 | `GET /admin/ws` | Admin WebSocket |
+| `GET /viewer/ws` | Viewer WebSocket |
 | `GET /main.css` | Stylesheet |
 | `GET /lustre/runtime.mjs` | Lustre client runtime |
 
@@ -87,7 +90,10 @@ gleam export erlang-shipment     # build release (see Dockerfile)
 - Voter name persists in `localStorage` and is re-seeded by a client `voter-name`
   custom event.
 - Admin credentials are hard-coded constants in `src/user/admin.gleam`.
-- `echo` is used freely for logging; `panic` is used for invalid model/message combinations.
+- The viewer ranks candidates by their summed scores (`ranking.totals`) and
+  treats candidates with no votes as zero.
+- Logging uses the `logging` package (`logging.log`); `panic` is used for invalid
+  model/message combinations.
 
 ## Use the Gleam Core Libraries
 

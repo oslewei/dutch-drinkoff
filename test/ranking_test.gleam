@@ -51,3 +51,24 @@ pub fn merge_drops_removed_candidates_test() {
 
   assert ranking.ids(merged) == [uuid.to_string(b.0)]
 }
+
+pub fn totals_sums_points_per_candidate_test() {
+  let a = uuid.v4()
+  let b = uuid.v4()
+
+  let round =
+    state.Round(
+      candidates: dict.from_list([#(a, candidate("A")), #(b, candidate("B"))]),
+      messages: [],
+      votes: dict.from_list([
+        #("Ada", dict.from_list([#(a, 1), #(b, 0)])),
+        #("Bob", dict.from_list([#(a, 0), #(b, 1)])),
+      ]),
+      started: True,
+    )
+
+  let totals = ranking.totals(round)
+
+  assert dict.get(totals, a) == Ok(1)
+  assert dict.get(totals, b) == Ok(1)
+}

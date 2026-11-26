@@ -4,6 +4,7 @@
 //// A ranked list is a list of `#(candidate_id, candidate)` pairs. The list
 //// order is the voter's ranking: first item is their first choice.
 
+import gleam/set
 import gleam/dict
 import gleam/list
 import gleam/result
@@ -14,13 +15,13 @@ import youid/uuid
 pub type Ranked =
   List(#(uuid.Uuid, state.Candidate))
 
-fn candidate_ids(candidates: Ranked) -> dict.Dict(uuid.Uuid, Nil) {
+fn candidate_ids(candidates: Ranked) -> set.Set(uuid.Uuid) {
   candidates
   |> list.map(fn(entry) {
     let #(id, _) = entry
-    #(id, Nil)
+    id
   })
-  |> dict.from_list
+  |> set.from_list
 }
 
 /// Merge the latest candidates from the state actor into the voter's existing
@@ -50,7 +51,7 @@ pub fn merge(
     |> dict.to_list
     |> list.filter(fn(entry) {
       let #(id, _) = entry
-      !dict.has_key(kept_ids, id)
+      !set.contains(kept_ids, id)
     })
     |> list.sort(fn(a, b) {
       let #(_, a) = a
@@ -82,7 +83,7 @@ pub fn apply_order(candidates: Ranked, ids: List(String)) -> Ranked {
     candidates
     |> list.filter(fn(entry) {
       let #(id, _) = entry
-      !dict.has_key(ordered_ids, id)
+      !set.contains(ordered_ids, id)
     })
 
   list.append(ordered, missing)
@@ -94,5 +95,23 @@ pub fn ids(candidates: Ranked) -> List(String) {
   list.map(candidates, fn(entry) {
     let #(id, _) = entry
     uuid.to_string(id)
+  })
+}
+
+/// Total points per candidate across every saved vote in the round.
+///
+/// Candidates that no one has voted for are not included; callers should treat
+/// them as zero.
+///
+pub fn totals(round: state.Round) -> dict.Dict(uuid.Uuid, Int) {
+  round.votes
+  |> dict.to_list
+  |> list.fold(dict.new(), fn(totals, entry) {
+    let #(_voter, scores) = entry
+
+    dict.fold(scores, totals, fn(totals, id, score) {
+      let total = dict.get(totals, id) |> result.unwrap(0)
+      dict.insert(totals, id, total + score)
+    })
   })
 }

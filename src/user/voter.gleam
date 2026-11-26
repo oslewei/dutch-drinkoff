@@ -345,7 +345,7 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
       // TODO: make this timeout somehow
       let current_round =
         process.named_subject(state_name)
-        |> process.call_forever(state.GetCurrentround)
+        |> process.call_forever(state.GetCurrentRound)
 
       let messages = current_round.messages
       let candidates = ranking.merge(previous, current_round.candidates)

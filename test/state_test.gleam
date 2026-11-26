@@ -74,7 +74,7 @@ pub fn actor_persists_candidates_test() {
   // Wait for the message to be handled before reading the file back.
   let _current_round =
     process.named_subject(name)
-    |> process.call_forever(state.GetCurrentround)
+    |> process.call_forever(state.GetCurrentRound)
 
   let assert Ok(Some(saved)) = state.load(storage_path)
   let assert [candidate] = dict.values(saved.current_round.candidates)
@@ -116,7 +116,7 @@ pub fn actor_records_ranked_votes_test() {
 
   let round =
     process.named_subject(name)
-    |> process.call_forever(state.GetCurrentround)
+    |> process.call_forever(state.GetCurrentRound)
 
   let ids = dict.keys(round.candidates)
   let assert Ok(top) = list.first(ids)

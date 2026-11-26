@@ -1,4 +1,3 @@
-import user/voter/message
 import gleam/erlang/process
 import gleam/list
 import gleam/otp/factory_supervisor
@@ -11,6 +10,15 @@ import lustre/element/html
 import lustre/event
 import state/state
 
+pub type Message {
+  NoOp
+  UserInputtedName(name: String)
+  UserSubmittedName
+  VoterInputtedMessage(message: String)
+  VoterSentMessage
+  SystemReceivedMessage(message: #(String, String))
+}
+
 pub type Model {
   LogIn(current_name: String)
   Voting(
@@ -20,7 +28,7 @@ pub type Model {
   )
 }
 
-pub fn component() -> lustre.App(StartArguments, Model, message.Message) {
+pub fn component() -> lustre.App(StartArguments, Model, Message) {
   lustre.application(init, update, view)
 }
 
@@ -28,7 +36,7 @@ pub type SupervisorName =
   process.Name(
     factory_supervisor.Message(
       StartArguments,
-      process.Subject(lustre.RuntimeMessage(message.Message)),
+      process.Subject(lustre.RuntimeMessage(Message)),
     ),
   )
 
@@ -36,13 +44,13 @@ pub fn factory_supervised(
   name: process.Name(
     factory_supervisor.Message(
       StartArguments,
-      process.Subject(lustre.RuntimeMessage(message.Message)),
+      process.Subject(lustre.RuntimeMessage(Message)),
     ),
   ),
 ) -> supervision.ChildSpecification(
   factory_supervisor.Supervisor(
     StartArguments,
-    process.Subject(lustre.RuntimeMessage(message.Message)),
+    process.Subject(lustre.RuntimeMessage(Message)),
   ),
 ) {
   lustre.factory(component())
@@ -50,18 +58,18 @@ pub fn factory_supervised(
   |> factory_supervisor.supervised
 }
 
-fn view(model: Model) -> element.Element(message.Message) {
+fn view(model: Model) -> element.Element(Message) {
   case model {
     LogIn(current_name) ->
       html.div([], [
         html.input([
           attribute.type_("text"),
           attribute.value(current_name),
-          event.on_input(message.UserInputtedName),
+          event.on_input(UserInputtedName),
         ]),
         html.button(
           [
-            event.on_click(message.UserSubmittedName),
+            event.on_click(UserSubmittedName),
           ],
           [html.text("Submit")],
         ),
@@ -76,23 +84,23 @@ fn view(model: Model) -> element.Element(message.Message) {
         html.input([
           attribute.type_("text"),
           attribute.value(current_message),
-          event.on_input(message.VoterInputtedMessage),
+          event.on_input(VoterInputtedMessage),
         ]),
       ])
   }
 }
 
-fn update(model: Model, msg: message.Message) -> #(Model, effect.Effect(message.Message)) {
+fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
   #(
     case model, msg {
-      LogIn(..), message.UserInputtedName(name) -> LogIn(name)
-      LogIn(current_name:), message.UserSubmittedName -> {
+      LogIn(..), UserInputtedName(name) -> LogIn(name)
+      LogIn(current_name:), UserSubmittedName -> {
         Voting(name: current_name, current_message: "", messages: [])
       }
-      Voting(..), message.VoterInputtedMessage(message) ->
+      Voting(..), VoterInputtedMessage(message) ->
         Voting(..model, current_message: message)
-      Voting(..), message.VoterSentMessage -> todo
-      _, message.NoOp -> model
+      Voting(..), VoterSentMessage -> todo
+      _, NoOp -> model
       _, _ -> {
         echo model
         echo msg
@@ -107,7 +115,7 @@ pub type StartArguments {
   StartArguments(state_name: process.Name(state.Message))
 }
 
-fn init(start_arguments: StartArguments) -> #(Model, effect.Effect(message.Message)) {
+fn init(start_arguments: StartArguments) -> #(Model, effect.Effect(Message)) {
   echo "Started new voter"
   #(LogIn(""), effect.none())
 }

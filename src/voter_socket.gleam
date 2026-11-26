@@ -1,4 +1,3 @@
-import user/voter/message
 import gleam/erlang/process
 import gleam/http/request
 import gleam/http/response
@@ -10,14 +9,14 @@ import lustre
 import lustre/server_component
 import mist
 import state/state
-import user/voter/voter
+import user/voter
 
 type VoterSocket {
   Socket(
     component: actor.Started(
-      process.Subject(lustre.RuntimeMessage(message.Message)),
+      process.Subject(lustre.RuntimeMessage(voter.Message)),
     ),
-    self: process.Subject(server_component.ClientMessage(message.Message)),
+    self: process.Subject(server_component.ClientMessage(voter.Message)),
     state_name: process.Name(state.Message),
   )
 }
@@ -27,7 +26,7 @@ fn socket_init(
   state_name: process.Name(state.Message),
 ) -> #(
   VoterSocket,
-  option.Option(process.Selector(server_component.ClientMessage(message.Message))),
+  option.Option(process.Selector(server_component.ClientMessage(voter.Message))),
 ) {
   let assert Ok(component) =
     factory_supervisor.get_by_name(runtime_name)

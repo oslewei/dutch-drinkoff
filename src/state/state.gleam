@@ -1,4 +1,3 @@
-import user/voter/message
 import state/protocol
 import gleam/dict
 import gleam/erlang/process
@@ -11,14 +10,15 @@ pub type Model {
   // #(name, value)
   Model(
     messages: List(#(String, String)),
-    voters: dict.Dict(process.Pid, process.Subject(message.Message)),
+    voters: dict.Dict(process.Pid, process.Subject(protocol.StateChanged)),
   )
 }
 
 pub type Message {
   NoOp
   NewMessage(#(String, String))
-  VoterRegistration(protocol.Registration(message.Message))
+  RegisterListener(process.Pid, process.Subject(protocol.StateChanged))
+  DeregsiterListener(process.Pid)
 }
 
 fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
@@ -27,17 +27,15 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
     NewMessage(message) -> {
       actor.continue(Model(..model, messages: [message, ..model.messages]))
     }
-    VoterRegistration(reg) -> case reg {
-      protocol.Register(pid, voter) -> {
-        let _monitor = process.monitor(pid)
+    RegisterListener(pid, voter) -> {
+      let _monitor = process.monitor(pid)
 
-        actor.continue(
-          Model(..model, voters: dict.insert(model.voters, pid, voter)),
-        )
-      }
-      protocol.Deregister(pid) ->
-        actor.continue(Model(..model, voters: dict.delete(model.voters, pid)))
+      actor.continue(
+        Model(..model, voters: dict.insert(model.voters, pid, voter)),
+      )
     }
+    DeregsiterListener(pid) ->
+      actor.continue(Model(..model, voters: dict.delete(model.voters, pid)))
   }
 }
 
@@ -46,7 +44,7 @@ pub fn start(name: process.Name(Message)) {
     let selector = process.new_selector()
     |> process.select_monitors(fn (down) {
       let assert process.ProcessDown(pid:, ..) = down
-      VoterRegistration(protocol.Deregister(pid))
+      DeregsiterListener(pid)
     })
 
     Ok(actor.initialised(

@@ -17,7 +17,7 @@ import lustre/server_component
 import mist.{type Connection, type ResponseData}
 import state/state
 import user/admin
-import user/voter/voter
+import user/voter
 import voter_socket
 
 fn serve_html(admin: Bool) -> Response(ResponseData) {

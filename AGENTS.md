@@ -13,7 +13,8 @@ that are broadcast in real time.
 - **gleam_otp / gleam_erlang** — supervision trees, actors, `factory_supervisor`.
 - **gleam_http, gleam_json** — request/response types and JSON framing.
 - **youid** — UUIDs for candidate keys.
-- **storail** — declared dependency, not yet used in `src/`.
+- **storail** — on-disk JSON persistence of the state (default `storage/`,
+  git-ignored); configured in `src/state/state.gleam`.
 - **gleeunit + simplifile** — test runner and file assertions.
 
 ### Layout
@@ -22,7 +23,8 @@ that are broadcast in real time.
   factories), Mist routes, HTML shell, static file serving.
 - `src/state/state.gleam` — central `state` actor holding current round, past
   rounds, candidates, messages, and registered listeners; broadcasts
-  `StateChanged` to them and monitors listeners for cleanup.
+  `StateChanged` to them and monitors listeners for cleanup. Loads the saved
+  state from `storage/` at startup and writes it back after every change.
 - `src/state/protocol.gleam` — listener notification message type.
 - `src/user/voter.gleam` — voter Lustre app: name login, message feed, candidate list.
 - `src/user/admin.gleam` — admin Lustre app: login (hard-coded `admin` /
@@ -59,6 +61,9 @@ gleam export erlang-shipment     # build release (see Dockerfile)
 
 - All shared state goes through the `state` actor; UIs register a listener
   subject and re-query with `state.GetCurrentround` on `StateChanged`.
+- State is persisted as one JSON object at
+  `storage/data/state/dutch_drinkoff.json`; a load failure is logged and the
+  actor starts empty, and write failures are logged as errors.
 - Voter name persists in `localStorage` and is re-seeded by a client `voter-name`
   custom event.
 - Admin credentials are hard-coded constants in `src/user/admin.gleam`.

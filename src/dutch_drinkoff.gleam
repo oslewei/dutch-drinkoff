@@ -180,7 +180,7 @@ pub fn main() -> Nil {
 
   let assert Ok(_main_supervisor) =
     static_supervisor.new(static_supervisor.OneForOne)
-    |> static_supervisor.add(state.supervised(state_name))
+    |> static_supervisor.add(state.supervised(state_name, state.storage_path))
     |> static_supervisor.add(voter.factory_supervised(voter_factory_name))
     |> static_supervisor.add(admin.factory_supervised(admin_factory_name))
     |> static_supervisor.start

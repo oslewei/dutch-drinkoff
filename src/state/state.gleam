@@ -1,12 +1,26 @@
 import gleam/dict
+import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
+import gleam/json
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/supervision
+import gleam/result
+import gleam/string
 import logging
 import state/protocol
+import storail
 import youid/uuid
+
+/// Directory that the state is persisted into. Contains the `data` and
+/// `temporary` directories created by Stóráil.
+pub const storage_path = "storage"
+
+const collection_name = "state"
+
+const state_id = "dutch_drinkoff"
 
 pub type Model {
   // #(name, value)
@@ -52,6 +66,135 @@ pub type Message {
   GetCurrentround(process.Subject(Round))
 }
 
+fn candidate_to_json(candidate: Candidate) -> json.Json {
+  json.object([
+    #("name", json.string(candidate.name)),
+    #("drink_title", json.string(candidate.drink_title)),
+  ])
+}
+
+fn candidate_decoder() -> decode.Decoder(Candidate) {
+  use name <- decode.field("name", decode.string)
+  use drink_title <- decode.field("drink_title", decode.string)
+  decode.success(Candidate(name:, drink_title:))
+}
+
+fn message_to_json(message: #(String, String)) -> json.Json {
+  let #(author, text) = message
+  json.array([author, text], json.string)
+}
+
+fn message_decoder() -> decode.Decoder(#(String, String)) {
+  decode.then(decode.list(decode.string), fn(message) {
+    case message {
+      [author, text] -> decode.success(#(author, text))
+      _ -> decode.failure(#("", ""), "message of [author, text]")
+    }
+  })
+}
+
+fn round_to_json(round: Round) -> json.Json {
+  let candidates =
+    round.candidates
+    |> dict.to_list
+    |> list.map(fn(entry) {
+      let #(id, candidate) = entry
+      #(uuid.to_string(id), candidate_to_json(candidate))
+    })
+
+  json.object([
+    #("candidates", json.object(candidates)),
+    #("messages", json.array(round.messages, message_to_json)),
+  ])
+}
+
+fn decode_candidates(
+  candidates: dict.Dict(String, Candidate),
+) -> Result(dict.Dict(uuid.Uuid, Candidate), Nil) {
+  candidates
+  |> dict.to_list
+  |> list.try_map(fn(entry) {
+    let #(id, candidate) = entry
+    use id <- result.try(uuid.from_string(id))
+    Ok(#(id, candidate))
+  })
+  |> result.map(dict.from_list)
+}
+
+fn candidates_decoder() -> decode.Decoder(dict.Dict(uuid.Uuid, Candidate)) {
+  decode.then(decode.dict(decode.string, candidate_decoder()), fn(candidates) {
+    case decode_candidates(candidates) {
+      Ok(candidates) -> decode.success(candidates)
+      Error(Nil) -> decode.failure(dict.new(), "candidate id (UUID)")
+    }
+  })
+}
+
+fn round_decoder() -> decode.Decoder(Round) {
+  use candidates <- decode.field("candidates", candidates_decoder())
+  use messages <- decode.field("messages", decode.list(message_decoder()))
+  decode.success(Round(candidates:, messages:))
+}
+
+fn state_to_json(state: State) -> json.Json {
+  json.object([
+    #("current_round", round_to_json(state.current_round)),
+    #("past_rounds", json.array(state.past_rounds, round_to_json)),
+  ])
+}
+
+fn state_decoder() -> decode.Decoder(State) {
+  use current_round <- decode.field("current_round", round_decoder())
+  use past_rounds <- decode.field("past_rounds", decode.list(round_decoder()))
+  decode.success(State(current_round:, past_rounds:))
+}
+
+fn collection(storage_path: String) -> storail.Collection(State) {
+  storail.Collection(
+    name: collection_name,
+    to_json: state_to_json,
+    decoder: state_decoder(),
+    config: storail.Config(storage_path:),
+  )
+}
+
+fn key(storage_path: String) -> storail.Key(State) {
+  storail.key(collection(storage_path), state_id)
+}
+
+/// Write the state to disk, replacing any previously saved state.
+pub fn save(
+  storage_path: String,
+  state: State,
+) -> Result(Nil, storail.StorailError) {
+  storail.write(key(storage_path), state)
+}
+
+/// Read the saved state from disk, if there is one.
+pub fn load(
+  storage_path: String,
+) -> Result(Option(State), storail.StorailError) {
+  storail.optional_read(key(storage_path))
+}
+
+fn empty_state() -> State {
+  State(
+    current_round: Round(candidates: dict.new(), messages: []),
+    past_rounds: [],
+  )
+}
+
+fn persist(storage_path: String, state: State) -> Nil {
+  case save(storage_path, state) {
+    Ok(Nil) -> Nil
+    Error(error) ->
+      logging.log(
+        logging.Error,
+        "Failed to save state: " <> string.inspect(error),
+      )
+  }
+}
+
 fn notify_listeners(model: Model) {
   logging.log(
     logging.Debug,
@@ -65,7 +208,11 @@ fn notify_listeners(model: Model) {
   })
 }
 
-fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
+fn handler(
+  storage_path: String,
+  model: Model,
+  message: Message,
+) -> actor.Next(Model, Message) {
   let Model(state:, listeners:) = model
   let State(current_round:, past_rounds:) = state
 
@@ -99,18 +246,18 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
       logging.log(logging.Info, "New message from " <> name)
 
       notify_listeners(model)
-      actor.continue(
-        Model(
-          ..model,
-          state: State(
-            ..state,
-            current_round: Round(..current_round, messages: [
-              #(name, message_text),
-              ..current_round.messages
-            ]),
-          ),
-        ),
-      )
+
+      let new_state =
+        State(
+          ..state,
+          current_round: Round(..current_round, messages: [
+            #(name, message_text),
+            ..current_round.messages
+          ]),
+        )
+      persist(storage_path, new_state)
+
+      actor.continue(Model(..model, state: new_state))
     }
     AddCandidate(name:, drink_title:) -> {
       logging.log(
@@ -125,22 +272,21 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
 
       let candidate = Candidate(name:, drink_title:)
 
-      actor.continue(
-        Model(
-          ..model,
-          state: State(
-            ..state,
-            current_round: Round(
-              ..current_round,
-              candidates: dict.insert(
-                current_round.candidates,
-                uuid.v4(),
-                candidate,
-              ),
+      let new_state =
+        State(
+          ..state,
+          current_round: Round(
+            ..current_round,
+            candidates: dict.insert(
+              current_round.candidates,
+              uuid.v4(),
+              candidate,
             ),
           ),
-        ),
-      )
+        )
+      persist(storage_path, new_state)
+
+      actor.continue(Model(..model, state: new_state))
     }
 
     AddRound -> {
@@ -154,15 +300,14 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
       )
       notify_listeners(model)
 
-      actor.continue(
-        Model(
-          ..model,
-          state: State(
-            current_round: Round(messages: [], candidates: dict.new()),
-            past_rounds: [current_round, ..past_rounds],
-          ),
-        ),
-      )
+      let new_state =
+        State(
+          current_round: Round(messages: [], candidates: dict.new()),
+          past_rounds: [current_round, ..past_rounds],
+        )
+      persist(storage_path, new_state)
+
+      actor.continue(Model(..model, state: new_state))
     }
     GetCurrentround(ret) -> {
       logging.log(
@@ -180,7 +325,7 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
   }
 }
 
-pub fn start(name: process.Name(Message)) {
+pub fn start(name: process.Name(Message), storage_path: String) {
   actor.new_with_initialiser(1000, fn(subj) {
     let selector =
       process.new_selector()
@@ -191,25 +336,42 @@ pub fn start(name: process.Name(Message)) {
       })
       |> process.select(subj)
 
+    let state = case load(storage_path) {
+      Ok(Some(saved)) -> {
+        logging.log(logging.Info, "Loaded saved state from " <> storage_path)
+        saved
+      }
+      Ok(None) -> {
+        logging.log(
+          logging.Info,
+          "No saved state found in " <> storage_path <> ", starting fresh",
+        )
+        empty_state()
+      }
+      Error(error) -> {
+        logging.log(
+          logging.Error,
+          "Failed to load saved state: " <> string.inspect(error),
+        )
+        empty_state()
+      }
+    }
+
     logging.log(logging.Info, "State actor started")
 
     Ok(
-      actor.initialised(Model(
-        state: State(
-          current_round: Round(candidates: dict.new(), messages: []),
-          past_rounds: [],
-        ),
-        listeners: dict.new(),
-      ))
+      actor.initialised(Model(state:, listeners: dict.new()))
       |> actor.selecting(selector)
       |> actor.returning(subj),
     )
   })
   |> actor.named(name)
-  |> actor.on_message(handler)
+  |> actor.on_message(fn(model, message) {
+    handler(storage_path, model, message)
+  })
   |> actor.start
 }
 
-pub fn supervised(name: process.Name(Message)) {
-  supervision.worker(fn() { start(name) })
+pub fn supervised(name: process.Name(Message), storage_path: String) {
+  supervision.worker(fn() { start(name, storage_path) })
 }

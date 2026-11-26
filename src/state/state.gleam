@@ -24,11 +24,18 @@ pub type Candidate {
   )
 }
 
+pub type Round {
+  Round(
+    candidates: List(Candidate),
+    messages: List(#(String, String)),
+  )
+}
+
 pub type State {
   State(
     // this is just for comments for now
-    messages: List(#(String, String)),
-    candidates: dict.Dict(uuid.Uuid, Candidate),
+    current_round: Round,
+    past_rounds: List(Round),
   )
 }
 
@@ -40,8 +47,9 @@ pub type Message {
 
   AddCandidate(name: String, drink_title: String)
 
-  GetState(process.Subject(State))
-  SetState(State)
+  AddRound
+
+  GetCurrentround(process.Subject(Round))
 }
 
 fn notify_listeners(model: Model) {
@@ -52,6 +60,8 @@ fn notify_listeners(model: Model) {
 
 fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
   let Model(state:, listeners:) = model
+  let State(current_round:, past_rounds:) = state
+
   case message {
     RegisterListener(pid, voter) -> {
       let _monitor = process.monitor(pid)
@@ -67,7 +77,7 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
       actor.continue(
         Model(
           ..model,
-          state: State(..state, messages: [message, ..state.messages]),
+          state: State(..state, current_round: Round(..current_round, messages: [message, ..current_round.messages])),
         ),
       )
     }
@@ -75,27 +85,39 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
       echo "Added new candidate: " <> name
       notify_listeners(model)
 
+      let candidate = Candidate(name:, drink_title:)
+
       actor.continue(
         Model(
           ..model,
-          state: State(
-            ..state,
-            candidates: dict.insert(
-              state.candidates,
-              uuid.v4(),
-              Candidate(name:, drink_title:),
+          state: State(..state,
+            current_round: Round(
+              ..current_round,
+              candidates: [candidate, ..current_round.candidates]
             ),
           ),
         ),
       )
     }
 
-    SetState(state) -> {
+    AddRound -> {
       notify_listeners(model)
-      actor.continue(Model(..model, state:))
+
+      actor.continue(
+        Model(
+          ..model,
+          state: State(
+            current_round: Round(
+              messages: [],
+              candidates: []
+            ),
+            past_rounds: [current_round, ..past_rounds]
+          ),
+        ),
+      )
     }
-    GetState(ret) -> {
-      process.send(ret, model.state)
+    GetCurrentround(ret) -> {
+      process.send(ret, model.state.current_round)
       actor.continue(model)
     }
   }
@@ -113,7 +135,10 @@ pub fn start(name: process.Name(Message)) {
 
     Ok(
       actor.initialised(Model(
-        state: State(messages: [], candidates: dict.new()),
+        state: State(
+          current_round: Round(candidates: [], messages: []),
+          past_rounds: [],
+        ),
         listeners: dict.new(),
       ))
       |> actor.selecting(selector)

@@ -21,6 +21,33 @@ import user/voter
 import voter_socket
 
 fn serve_html(admin: Bool) -> Response(ResponseData) {
+  let script =
+    "
+    const component = document.querySelector('#server-component');
+
+    component.addEventListener('lustre:mount', () => {
+      const name = localStorage.getItem('voter-name');
+
+      if (name === null) return;
+
+      const target = component.shadowRoot.querySelector('#voter-event-target');
+
+      target.dispatchEvent(
+        new CustomEvent('voter-name', {
+          detail: name,
+        })
+      );
+    });
+
+    component.addEventListener('save-voter-name', (event) => {
+    console.log(\"saved voter name\")
+      localStorage.setItem('voter-name', event.detail);
+    });
+
+    component.addEventListener('clear-voter-name', () => {
+      localStorage.removeItem('voter-name');
+    });
+    "
   let html =
     html.html([], [
       html.head([], [
@@ -39,6 +66,7 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
       html.body([], [
         server_component.element(
           [
+            attribute.id("server-component"),
             server_component.route(
               case admin {
                 True -> "/admin"
@@ -49,6 +77,10 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
           ],
           [],
         ),
+        html.script([], case admin {
+          True -> ""
+          False -> script
+        }),
       ]),
     ])
     |> element.to_document_string_tree

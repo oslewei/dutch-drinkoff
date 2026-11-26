@@ -1,3 +1,6 @@
+import gleam/json
+import gleam/dynamic
+import gleam/dynamic/decode
 import gleam/dict
 import gleam/erlang/process
 import gleam/list
@@ -15,7 +18,9 @@ import state/state
 
 pub type Message {
   NoOp
+  LogOut
   StateChanged
+  PageFoundName(name: String)
   UserInputtedName(name: String)
   UserSubmittedName
   VoterInputtedMessage(message: String)
@@ -66,11 +71,19 @@ pub fn factory_supervised(
   |> factory_supervisor.supervised
 }
 
+fn decode_name() {
+  use name <- decode.field("detail", decode.string)
+  decode.success(PageFoundName(name))
+}
+
 fn view(model: Model) -> element.Element(Message) {
   let Model(state_name: _, page:) = model
   case page {
     LogIn(current_name) ->
-      html.div([], [
+      html.div([
+        server_component.include(event.on("voter-name", decode_name()),["detail"]),
+        attribute.id("voter-event-target")
+      ], [
         html.input([
           attribute.type_("text"),
           attribute.value(current_name),
@@ -85,6 +98,7 @@ fn view(model: Model) -> element.Element(Message) {
       ])
     Voting(name:, current_message:, messages:, candidates:) ->
       html.div([], [
+        html.button([event.on_click(LogOut)], [html.text("Logout")]),
         html.h1([], [html.text("Hello " <> name <> "!")]),
         html.div([attribute.class("candidates")], {
           use state.Candidate(name:, drink_title:) <- list.map(candidates)
@@ -116,8 +130,12 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
       Model(..model, page: LogIn(name)),
       effect.none(),
     )
+    Voting(..), LogOut -> #(
+      Model(..model, page: LogIn("")),
+      server_component.emit("clear-voter-name", json.string("")),
+    )
     // submitted the name
-    LogIn(current_name:), UserSubmittedName -> {
+    LogIn(current_name:), UserSubmittedName | LogIn(..), PageFoundName(name: current_name) -> {
       let state_subject = process.named_subject(state_name)
 
       #(
@@ -144,6 +162,8 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
             // this so the state gets updated in one centralized place
             dispatch(StateChanged)
           }),
+          // sends it twice but not a big deal
+          server_component.emit("save-voter-name", json.string(current_name)),
         ]),
       )
     }
@@ -164,17 +184,17 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
     Voting(..), StateChanged -> {
       // just wait forever
       // TODO: make this timeout somehow
-      let state =
+      let current_round =
         process.named_subject(state_name)
-        |> process.call_forever(state.GetState)
+        |> process.call_forever(state.GetCurrentround)
 
       #(
         Model(
           ..model,
           page: Voting(
             ..page,
-            messages: state.messages,
-            candidates: dict.values(state.candidates),
+            messages: current_round.messages,
+            candidates: current_round.candidates,
           ),
         ),
         effect.none(),

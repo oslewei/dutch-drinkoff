@@ -23,9 +23,12 @@ pub type Message {
   UserSubmittedLogin
   UserTypedUsername(usr: String)
   UserTypedPassword(pass: String)
+
   UserTypedCandidateName(name: String)
   UserTypedDrinkTitle(title: String)
   UserSubmittedCandidate
+
+  UserSubmittedRound
 }
 
 pub type Page {
@@ -144,6 +147,12 @@ fn view(model: Model) -> element.Element(Message) {
             html.text("Add candidate"),
           ]),
         ]),
+        html.div([attribute.class("round-form")], [
+          html.h2([], [html.text("Add round")]),
+          html.button([event.on_click(UserSubmittedRound)], [
+            html.text("Add round"),
+          ]),
+        ]),
         return_to_voter(),
       ])
     }
@@ -215,8 +224,8 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
       Model(..model, page: Dashboard(..page, drink_title: title)),
       effect.none(),
     )
-    Dashboard(candidate_name:, drink_title:, ..), UserSubmittedCandidate ->
-      case string.trim(candidate_name), string.trim(drink_title) {
+    Dashboard(..), UserSubmittedCandidate ->
+      case string.trim(page.candidate_name), string.trim(page.drink_title) {
         "", _ | _, "" -> #(model, effect.none())
         name, title -> {
           process.named_subject(state_name)
@@ -231,15 +240,21 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
           )
         }
       }
+    Dashboard(..), UserSubmittedRound -> {
+      process.named_subject(state_name)
+      |> process.send(state.AddRound)
+
+      #(model, effect.none())
+    }
     Dashboard(..), StateChanged -> {
-      let state =
+      let current_round =
         process.named_subject(state_name)
-        |> process.call_forever(state.GetState)
+        |> process.call_forever(state.GetCurrentround)
 
       #(
         Model(
           ..model,
-          page: Dashboard(..page, candidates: dict.values(state.candidates)),
+          page: Dashboard(..page, candidates: current_round.candidates),
         ),
         effect.none(),
       )

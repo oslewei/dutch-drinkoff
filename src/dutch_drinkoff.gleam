@@ -50,6 +50,15 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
       localStorage.removeItem('voter-name');
     });
     "
+  let draggable_script = case admin {
+    True -> element.none()
+    False ->
+      html.script(
+        [attribute.type_("module"), attribute.src("/draggable.js")],
+        "",
+      )
+  }
+
   let html =
     html.html([], [
       html.head([], [
@@ -83,6 +92,7 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
           True -> ""
           False -> script
         }),
+        draggable_script,
       ]),
     ])
     |> element.to_document_string_tree
@@ -91,6 +101,7 @@ fn serve_html(admin: Bool) -> Response(ResponseData) {
   response.new(200)
   |> response.set_body(mist.Bytes(html))
   |> response.set_header("content-type", "text/html")
+  |> response.set_header("cache-control", "no-store")
 }
 
 fn serve_runtime() -> Response(ResponseData) {
@@ -113,6 +124,7 @@ fn serve_file(
     Ok(file) -> {
       response.new(200)
       |> response.set_header("content-type", content_type)
+      |> response.set_header("cache-control", "no-store")
       |> response.set_body(file)
     }
     Error(error) -> {
@@ -149,6 +161,8 @@ fn handler(
     ["lustre", "runtime.mjs"] -> serve_runtime()
     ["ws"] -> voter_socket.serve_voter(request, voter_factory_name, state_name)
     ["main.css"] -> serve_file("dutch_drinkoff", "/main.css", "text/css")
+    ["draggable.js"] ->
+      serve_file("dutch_drinkoff", "/draggable.js", "application/javascript")
     ["admin", ..rest] ->
       case rest {
         [] -> serve_html(True)

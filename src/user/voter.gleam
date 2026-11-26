@@ -1,4 +1,3 @@
-import gleam/dict
 import gleam/dynamic
 import gleam/dynamic/decode
 import gleam/erlang/process
@@ -14,10 +13,13 @@ import lustre/attribute
 import lustre/effect
 import lustre/element
 import lustre/element/html
+import lustre/element/keyed
 import lustre/event
 import lustre/server_component
+import ranking
 import state/protocol
 import state/state
+import youid/uuid
 
 pub type Message {
   NoOp
@@ -28,6 +30,7 @@ pub type Message {
   UserSubmittedName
   VoterInputtedMessage(message: String)
   VoterSentMessage
+  CandidatesReordered(ids: List(String))
 }
 
 pub type Page {
@@ -36,7 +39,7 @@ pub type Page {
     name: String,
     current_message: String,
     messages: List(#(String, String)),
-    candidates: List(state.Candidate),
+    candidates: List(#(uuid.Uuid, state.Candidate)),
   )
 }
 
@@ -79,6 +82,11 @@ fn decode_name() {
   decode.success(PageFoundName(name))
 }
 
+fn decode_candidate_order() -> decode.Decoder(Message) {
+  use ids <- decode.field("detail", decode.list(decode.string))
+  decode.success(CandidatesReordered(ids))
+}
+
 fn view(model: Model) -> element.Element(Message) {
   let Model(state_name: _, page:) = model
   case page {
@@ -108,15 +116,57 @@ fn view(model: Model) -> element.Element(Message) {
       html.div([], [
         html.button([event.on_click(LogOut)], [html.text("Logout")]),
         html.h1([], [html.text("Hello " <> name <> "!")]),
-        html.div([attribute.class("candidates")], {
-          use state.Candidate(name:, drink_title:) <- list.map(candidates)
-          html.div([attribute.class("candidate")], [
-            html.span([attribute.class("candidate-name")], [html.text(name)]),
-            html.span([attribute.class("candidate-drink")], [
-              html.text(drink_title),
-            ]),
-          ])
-        }),
+        html.section([attribute.class("ranking")], [
+          html.h2([], [html.text("Rank the drinks")]),
+          html.p([attribute.class("hint")], [
+            html.text("Drag rows to rank them. On touch, drag the ≡ handle."),
+          ]),
+          case candidates {
+            [] ->
+              html.p([attribute.class("empty")], [
+                html.text("No candidates yet."),
+              ])
+            _ ->
+              keyed.ol(
+                [
+                  attribute.id("ranked-candidates"),
+                  attribute.class("ranked-candidates"),
+                  server_component.include(
+                    event.on("candidate-order", decode_candidate_order()),
+                    ["detail"],
+                  ),
+                ],
+                list.map(candidates, fn(entry) {
+                  let #(id, candidate) = entry
+                  let id = uuid.to_string(id)
+                  #(
+                    id,
+                    html.li(
+                      [
+                        attribute.class("ranked-candidate"),
+                        attribute.data("candidate-id", id),
+                      ],
+                      [
+                        html.span(
+                          [
+                            attribute.class("drag-handle"),
+                            attribute.aria_label("Drag to reorder"),
+                          ],
+                          [html.text("≡")],
+                        ),
+                        html.span([attribute.class("candidate-name")], [
+                          html.text(candidate.name),
+                        ]),
+                        html.span([attribute.class("candidate-drink")], [
+                          html.text(candidate.drink_title),
+                        ]),
+                      ],
+                    ),
+                  )
+                }),
+              )
+          },
+        ]),
         html.div([attribute.class("list")], {
           use #(name, msg) <- list.map(messages)
           html.div([], [html.text(name <> ": " <> msg)])
@@ -198,8 +248,20 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
 
       #(model, effect.none())
     }
+    Voting(candidates: current, ..), CandidatesReordered(ids) -> {
+      let candidates = ranking.apply_order(current, ids)
+
+      logging.log(
+        logging.Debug,
+        "Voter reordered "
+          <> int.to_string(list.length(candidates))
+          <> " candidate(s)",
+      )
+
+      #(Model(..model, page: Voting(..page, candidates:)), effect.none())
+    }
     // the messages only get updated when the messages is added, this is slow shoul be something less O(n)
-    Voting(..), StateChanged -> {
+    Voting(candidates: previous, ..), StateChanged -> {
       // just wait forever
       // TODO: make this timeout somehow
       let current_round =
@@ -207,7 +269,7 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
         |> process.call_forever(state.GetCurrentround)
 
       let messages = current_round.messages
-      let candidates = dict.values(current_round.candidates)
+      let candidates = ranking.merge(previous, current_round.candidates)
 
       logging.log(
         logging.Debug,

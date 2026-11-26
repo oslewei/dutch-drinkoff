@@ -26,7 +26,12 @@ that are broadcast in real time.
   `StateChanged` to them and monitors listeners for cleanup. Loads the saved
   state from `storage/` at startup and writes it back after every change.
 - `src/state/protocol.gleam` — listener notification message type.
-- `src/user/voter.gleam` — voter Lustre app: name login, message feed, candidate list.
+- `src/user/voter.gleam` — voter Lustre app: name login, ranked-choice
+  candidate list (keyed, drag to reorder), message feed.
+- `src/ranking.gleam` — pure helpers that merge the shared candidate set into a
+  voter's ranking and apply a reordered list of ids.
+- `priv/draggable.js` — pointer-based sortable module for the ranked list; moves
+  DOM nodes and emits a `candidate-order` event that the server component decodes.
 - `src/user/admin.gleam` — admin Lustre app: login (hard-coded `admin` /
   `password`), candidate and round management, and a past-rounds history showing
   each round's candidates and messages.
@@ -65,6 +70,9 @@ gleam export erlang-shipment     # build release (see Dockerfile)
 - State is persisted as one JSON object at
   `storage/data/state/dutch_drinkoff.json`; a load failure is logged and the
   actor starts empty, and write failures are logged as errors.
+- Voter rankings live in the voter component model; `ranking.merge` reconciles
+  them with added/removed candidates, and drags send a `candidate-order` event
+  decoded by the server component (`priv/draggable.js`).
 - Voter name persists in `localStorage` and is re-seeded by a client `voter-name`
   custom event.
 - Admin credentials are hard-coded constants in `src/user/admin.gleam`.

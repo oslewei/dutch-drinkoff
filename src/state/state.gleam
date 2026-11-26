@@ -9,8 +9,14 @@ import gleam/set
 pub type Model {
   // #(name, value)
   Model(
-    messages: List(#(String, String)),
-    voters: dict.Dict(process.Pid, process.Subject(protocol.StateChanged)),
+    state: State,
+    listeners: dict.Dict(process.Pid, process.Subject(protocol.StateChanged)),
+  )
+}
+
+pub type State {
+  State (
+    messages: List(#(String, String))
   )
 }
 
@@ -19,23 +25,28 @@ pub type Message {
   NewMessage(#(String, String))
   RegisterListener(process.Pid, process.Subject(protocol.StateChanged))
   DeregsiterListener(process.Pid)
+  QueryState(process.Subject(State))
 }
 
 fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
   case message {
     NoOp -> actor.continue(model)
     NewMessage(message) -> {
-      actor.continue(Model(..model, messages: [message, ..model.messages]))
+      actor.continue(Model(..model, state: State([message, ..model.state.messages])))
     }
     RegisterListener(pid, voter) -> {
       let _monitor = process.monitor(pid)
 
       actor.continue(
-        Model(..model, voters: dict.insert(model.voters, pid, voter)),
+        Model(..model, listeners: dict.insert(model.listeners, pid, voter)),
       )
     }
     DeregsiterListener(pid) ->
-      actor.continue(Model(..model, voters: dict.delete(model.voters, pid)))
+      actor.continue(Model(..model, listeners: dict.delete(model.listeners, pid)))
+    QueryState(ret) -> {
+      process.send(ret, model.state)
+      actor.continue(model)
+    }
   }
 }
 
@@ -48,7 +59,7 @@ pub fn start(name: process.Name(Message)) {
     })
 
     Ok(actor.initialised(
-      Model(messages: [], voters: dict.new())
+      Model(state: State([]), listeners: dict.new())
     )
     |> actor.selecting(selector)
     |> actor.returning(subj)

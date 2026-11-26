@@ -39,7 +39,8 @@ that are broadcast in real time.
   then start it), and a past-rounds history showing each round's candidates,
   messages, and vote count.
 - `src/user/viewer.gleam` — read-only viewer Lustre app: shows the current round
-  and candidates ranked by their aggregated points from all saved votes.
+  and candidates as a div-based bar chart of their aggregated points from all
+  saved votes.
 - `src/voter_socket.gleam`, `src/admin_socket.gleam`, `src/viewer_socket.gleam` —
   Mist WebSocket glue: start a Lustre runtime per connection from the factory
   and bridge frames ↔ runtime messages.
@@ -91,7 +92,9 @@ gleam export erlang-shipment     # build release (see Dockerfile)
   custom event.
 - Admin credentials are hard-coded constants in `src/user/admin.gleam`.
 - The viewer ranks candidates by their summed scores (`ranking.totals`) and
-  treats candidates with no votes as zero.
+  treats candidates with no votes as zero. Its bar chart is plain HTML/CSS:
+  each bar's height is a percentage of the highest score, with a 2% minimum for
+  non-zero scores.
 - Logging uses the `logging` package (`logging.log`); `panic` is used for invalid
   model/message combinations.
 

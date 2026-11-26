@@ -166,23 +166,33 @@ fn view(model: Model) -> element.Element(Message) {
   let Model(state_name: _, page:) = model
   case page {
     LoggedOut(current_password:, current_username:, wrong_password:) ->
-      html.div([attribute.class("login")], [
-        html.input([
-          attribute.type_("text"),
-          attribute.value(current_username),
-          event.on_input(UserTypedUsername),
+      html.div([attribute.class("page")], [
+        html.h1([], [html.text("Admin")]),
+        html.div([attribute.class("login")], [
+          html.input([
+            attribute.type_("text"),
+            attribute.placeholder("Username"),
+            attribute.value(current_username),
+            event.on_input(UserTypedUsername),
+          ]),
+          html.input([
+            attribute.type_("password"),
+            attribute.placeholder("Password"),
+            attribute.value(current_password),
+            event.on_input(UserTypedPassword),
+          ]),
+          case wrong_password {
+            True ->
+              html.p([attribute.class("error")], [
+                html.text("Wrong password"),
+              ])
+            False -> element.none()
+          },
+          html.button([event.on_click(UserSubmittedLogin)], [
+            html.text("Submit"),
+          ]),
+          return_to_voter(),
         ]),
-        html.input([
-          attribute.type_("password"),
-          attribute.value(current_password),
-          event.on_input(UserTypedPassword),
-        ]),
-        html.text(case wrong_password {
-          True -> "WRONG PASSWORD"
-          False -> ""
-        }),
-        html.button([event.on_click(UserSubmittedLogin)], [html.text("Submit")]),
-        return_to_voter(),
       ])
     Dashboard(
       candidate_name:,
@@ -191,7 +201,7 @@ fn view(model: Model) -> element.Element(Message) {
       past_rounds:,
       round_started:,
     ) ->
-      html.div([attribute.class("admin-dashboard")], [
+      html.div([attribute.class("page")], [
         html.h1([], [html.text("Welcome Admin")]),
         html.section([attribute.class("candidates")], [
           html.h2([], [html.text("Candidates")]),

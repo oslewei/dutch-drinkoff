@@ -115,18 +115,46 @@ fn score_rows(round: state.Round) -> List(ScoreRow) {
   })
 }
 
-fn score_row(row: ScoreRow) -> element.Element(Message) {
-  html.div([attribute.class("viewer-candidate")], [
-    html.span([attribute.class("candidate-name")], [
-      html.text(row.candidate.name),
-    ]),
-    html.span([attribute.class("candidate-drink")], [
-      html.text(row.candidate.drink_title),
-    ]),
-    html.span([attribute.class("viewer-points")], [
-      html.text(int.to_string(row.points) <> " pts"),
-    ]),
-  ])
+fn bar_height(points: Int, max_points: Int) -> Int {
+  case max_points, points {
+    0, _ -> 0
+    _, 0 -> 0
+    max, _ -> int.max(points * 100 / max, 2)
+  }
+}
+
+fn bar_chart(rows: List(ScoreRow)) -> element.Element(Message) {
+  let max_points = list.fold(rows, 0, fn(max, row) { int.max(max, row.points) })
+
+  html.div([attribute.class("bar-chart")], {
+    use row <- list.map(rows)
+
+    html.div([attribute.class("bar-column")], [
+      html.span([attribute.class("bar-score")], [
+        html.text(int.to_string(row.points)),
+      ]),
+      html.div([attribute.class("bar-area")], [
+        html.div(
+          [
+            attribute.class("bar-fill"),
+            attribute.style(
+              "height",
+              int.to_string(bar_height(row.points, max_points)) <> "%",
+            ),
+          ],
+          [],
+        ),
+      ]),
+      html.div([attribute.class("bar-label")], [
+        html.span([attribute.class("candidate-name")], [
+          html.text(row.candidate.name),
+        ]),
+        html.span([attribute.class("candidate-drink")], [
+          html.text(row.candidate.drink_title),
+        ]),
+      ]),
+    ])
+  })
 }
 
 fn round_view(round: state.Round) -> element.Element(Message) {
@@ -138,18 +166,14 @@ fn round_view(round: state.Round) -> element.Element(Message) {
   let meta =
     status <> " · " <> int.to_string(dict.size(round.votes)) <> " vote(s)"
 
-  let candidates_view = case score_rows(round) {
+  let chart = case score_rows(round) {
     [] -> html.p([attribute.class("empty")], [html.text("No candidates yet.")])
-    rows ->
-      html.div([attribute.class("viewer-candidates")], {
-        use row <- list.map(rows)
-        score_row(row)
-      })
+    rows -> bar_chart(rows)
   }
 
   html.div([attribute.class("viewer-round")], [
     html.p([attribute.class("round-meta")], [html.text(meta)]),
-    candidates_view,
+    chart,
   ])
 }
 

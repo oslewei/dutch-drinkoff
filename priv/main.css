@@ -1,37 +1,198 @@
+/* ============================================================
+   Dutch Drinkoff — shared design tokens
+   Every colour, radius and spacing value used by the app comes
+   from here so the voter, admin and viewer pages stay in sync.
+   ============================================================ */
+:root {
+    --color-bg: #f7f9fc;
+    --color-surface: #ffffff;
+    --color-text: #1f2933;
+    --color-text-muted: #52606d;
+    --color-text-subtle: #7b8794;
+    --color-border: #d9e2ec;
+    --color-border-strong: #bcccdc;
+    --color-primary: #2563eb;
+    --color-primary-hover: #1d4ed8;
+    --color-primary-text: #ffffff;
+    --color-success: #2f855a;
+    --color-danger: #c53030;
+    --color-neutral: #e4e7eb;
+    --color-neutral-hover: #cbd2d9;
+
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-6: 24px;
+    --space-8: 32px;
+
+    --page-width: 720px;
+
+    --shadow-ghost: 0 18px 32px rgba(15, 23, 42, 0.25);
+    --shadow-rest: 0 4px 12px rgba(15, 23, 42, 0.12);
+}
+
+/* ============================================================
+   Base
+   ============================================================ */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+/* The Lustre runtime leaves its custom element inline; make it fill
+   the page so the .page container can lay out at full width. */
+lustre-server-component {
+    display: block;
+}
+
 body {
-    font-family: system-ui, sans-serif;
     margin: 0;
-    padding: 2rem;
-    color: #1f2933;
-    background: #f7f9fc;
+    padding: var(--space-6);
+    font-family: system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--color-text);
+    background: var(--color-bg);
+    -webkit-text-size-adjust: 100%;
 }
 
-.list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    line-height: 1.25;
+    color: var(--color-text);
 }
 
-.candidates {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+h1 {
+    margin: 0 0 var(--space-4);
+    font-size: 1.5rem;
 }
 
-.candidate-list {
+h2 {
+    margin: var(--space-6) 0 var(--space-3);
+    font-size: 1.25rem;
+}
+
+h3 {
+    margin: 0 0 var(--space-2);
+    font-size: 1.1rem;
+}
+
+h4 {
+    margin: var(--space-4) 0 var(--space-2);
+    font-size: 0.8rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+p {
+    margin: 0 0 var(--space-3);
+}
+
+a {
+    color: var(--color-primary);
+}
+
+/* Shared form controls, so every button and input looks the same
+   regardless of which page renders it. */
+button {
+    padding: var(--space-2) var(--space-3);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: var(--color-primary);
+    color: var(--color-primary-text);
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+}
+
+button:disabled {
+    background: var(--color-neutral-hover);
+    color: var(--color-text-muted);
+    cursor: default;
+}
+
+input {
+    padding: var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: inherit;
+    font: inherit;
+}
+
+/* ============================================================
+   Layout
+   ============================================================ */
+.page,
+.viewer {
+    max-width: var(--page-width);
+    margin: 0 auto;
+}
+
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+.page-header h1 {
+    margin: 0;
+}
+
+/* Consistent vertical stacking for forms and lists. */
+.login,
+.candidate-form,
+.round-form,
+.round-status,
+.message-form {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
+    max-width: 24rem;
+    margin-top: var(--space-4);
+}
+
+.candidates,
+.candidate-list,
+.message-list,
+.past-rounds {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+/* ============================================================
+   Cards & surfaces
+   ============================================================ */
+.candidate,
+.past-round,
+.waiting,
+.bar-chart {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
 }
 
 .candidate {
     display: flex;
     justify-content: space-between;
-    gap: 16px;
-    padding: 8px 12px;
-    background: #ffffff;
-    border: 1px solid #d9e2ec;
-    border-radius: 6px;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-3);
 }
 
 .candidate-name {
@@ -39,77 +200,104 @@ body {
 }
 
 .candidate-drink {
-    color: #52606d;
+    color: var(--color-text-muted);
 }
 
-.candidate-form,
-.login {
+.waiting {
+    margin-top: var(--space-6);
+    padding: var(--space-6);
+}
+
+.waiting h2 {
+    margin-top: 0;
+}
+
+.waiting p {
+    margin-bottom: 0;
+    color: var(--color-text-muted);
+}
+
+.past-round {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    max-width: 320px;
-    margin-top: 16px;
+    gap: var(--space-2);
+    padding: var(--space-4);
 }
 
-.candidate-form input,
-.login input {
-    padding: 8px;
-    border: 1px solid #bcccdc;
-    border-radius: 4px;
+.past-round h3,
+.past-round h4 {
+    margin: 0;
 }
 
-.candidate-form button,
-.login button {
-    padding: 8px 12px;
-    border: none;
-    border-radius: 4px;
-    background: #2563eb;
-    color: #ffffff;
-    cursor: pointer;
+.round-meta {
+    margin: 0;
+    color: var(--color-text-subtle);
+    font-size: 0.85rem;
 }
 
-.return-link {
-    display: inline-block;
-    margin-top: 16px;
-    padding: 8px 12px;
-    border-radius: 4px;
-    background: #e4e7eb;
-    color: #1f2933;
-    text-decoration: none;
+.rounds,
+.ranking {
+    margin-top: var(--space-6);
 }
 
-.return-link:hover {
-    background: #cbd2d9;
+.round-status p {
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+/* ============================================================
+   Messages
+   ============================================================ */
+.message-list {
+    gap: var(--space-1);
+}
+
+.message {
+    display: flex;
+    gap: var(--space-1);
+}
+
+.message-author {
+    font-weight: 600;
+}
+
+.message-text {
+    color: var(--color-text-muted);
+}
+
+/* ============================================================
+   Ranking (voter)
+   ============================================================ */
+.hint {
+    margin: 0 0 var(--space-2);
+    color: var(--color-text-subtle);
+    font-size: 0.9rem;
 }
 
 .empty {
-    color: #7b8794;
+    color: var(--color-text-subtle);
     font-style: italic;
-}
-
-.ranking {
-    margin-top: 24px;
 }
 
 .ranked-candidates {
     counter-reset: rank;
     list-style: none;
-    padding-left: 0;
     margin: 0;
+    padding-left: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
 }
 
 .ranked-candidate {
     counter-increment: rank;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: #ffffff;
-    border: 1px solid #d9e2ec;
-    border-radius: 6px;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
     cursor: grab;
     user-select: none;
     -webkit-user-select: none;
@@ -119,20 +307,20 @@ body {
     content: counter(rank);
     min-width: 1.5rem;
     text-align: right;
-    color: #7b8794;
+    color: var(--color-text-subtle);
     font-variant-numeric: tabular-nums;
 }
 
 .drag-handle {
+    padding: 0 var(--space-1);
+    color: #9aa5b1;
+    font-size: 1.1rem;
+    line-height: 1;
     cursor: grab;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    padding: 0 4px;
-    color: #9aa5b1;
-    font-size: 1.1rem;
-    line-height: 1;
 }
 
 .ranked-candidate.dragging {
@@ -153,10 +341,10 @@ body {
     box-sizing: border-box;
     pointer-events: none;
     transform: scale(1.03);
-    box-shadow: 0 18px 32px rgba(15, 23, 42, 0.25);
-    border: 1px solid #bcccdc;
-    border-radius: 6px;
-    background: #ffffff;
+    box-shadow: var(--shadow-ghost);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
     cursor: grabbing;
 }
 
@@ -166,168 +354,211 @@ body {
 
 .ranked-candidate .candidate-drink {
     margin-left: auto;
-    color: #52606d;
-}
-
-.hint {
-    margin: 0 0 8px;
-    color: #7b8794;
-    font-size: 0.9rem;
 }
 
 .vote-actions {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-top: 12px;
-}
-
-.vote-actions button {
-    padding: 8px 12px;
-    border: none;
-    border-radius: 4px;
-    background: #2563eb;
-    color: #ffffff;
-    cursor: pointer;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
 }
 
 .vote-saved {
-    color: #2f855a;
+    color: var(--color-success);
     font-size: 0.9rem;
 }
 
-.waiting {
-    margin-top: 24px;
-    padding: 24px;
-    background: #ffffff;
-    border: 1px solid #d9e2ec;
-    border-radius: 8px;
+/* ============================================================
+   Links & feedback
+   ============================================================ */
+.return-link {
+    display: inline-block;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-neutral);
+    color: var(--color-text);
+    text-decoration: none;
 }
 
-.waiting h2 {
-    margin-top: 0;
+.return-link:hover {
+    background: var(--color-neutral-hover);
 }
 
-.waiting p {
-    margin-bottom: 0;
-    color: #52606d;
-}
-
-.round-status,
-.round-form {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-width: 320px;
-    margin-top: 16px;
-}
-
-.round-status p {
+.error {
     margin: 0;
-    color: #52606d;
+    color: var(--color-danger);
+    font-size: 0.9rem;
 }
 
-.round-status button,
-.round-form button {
-    padding: 8px 12px;
-    border: none;
-    border-radius: 4px;
-    background: #2563eb;
-    color: #ffffff;
-    cursor: pointer;
-}
-
-.round-status button:disabled {
-    background: #cbd2d9;
-    color: #52606d;
-    cursor: default;
-}
-
-.rounds {
-    margin-top: 24px;
-}
-
-.past-rounds {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.past-round {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px;
-    background: #ffffff;
-    border: 1px solid #d9e2ec;
-    border-radius: 8px;
-}
-
-.past-round h3,
-.past-round h4 {
-    margin: 0;
-}
-
-.past-round h4 {
-    font-size: 0.8rem;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: #52606d;
-}
-
-.round-meta {
-    margin: 0;
-    color: #7b8794;
-    font-size: 0.85rem;
-}
-
-.message-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.message {
-    display: flex;
-    gap: 4px;
-}
-
-.message-author {
-    font-weight: 600;
-}
-
-.message-text {
-    color: #323f4b;
-}
-
-.viewer {
-    max-width: 720px;
-    margin: 0 auto;
-}
-
+/* ============================================================
+   Viewer bar chart
+   ============================================================ */
 .viewer-round {
-    margin-top: 16px;
+    margin-top: var(--space-4);
 }
 
-.viewer-candidates {
+.bar-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+    padding: var(--space-4);
+    overflow-x: auto;
+}
+
+.bar-column {
+    flex: 1 0 72px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-}
-
-.viewer-candidate {
-    display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 8px 12px;
-    background: #ffffff;
-    border: 1px solid #d9e2ec;
-    border-radius: 6px;
+    gap: var(--space-1);
 }
 
-.viewer-points {
-    margin-left: auto;
+.bar-score {
     font-weight: 600;
-    color: #2563eb;
+    font-size: 0.9rem;
+    color: var(--color-text);
     font-variant-numeric: tabular-nums;
+}
+
+.bar-area {
+    width: 100%;
+    height: 200px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.bar-fill {
+    width: 70%;
+    min-width: 18px;
+    background: var(--color-primary);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    transition: height 200ms ease;
+}
+
+.bar-label {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    max-width: 120px;
+    word-break: break-word;
+}
+
+.bar-label .candidate-name {
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.bar-label .candidate-drink {
+    font-size: 0.8rem;
+    color: var(--color-text-subtle);
+}
+
+/* ============================================================
+   Small screens (mobile)
+   ============================================================ */
+@media (max-width: 640px) {
+    body {
+        padding: var(--space-4);
+        padding-left: max(var(--space-4), env(safe-area-inset-left));
+        padding-right: max(var(--space-4), env(safe-area-inset-right));
+        padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+    }
+
+    h1 {
+        font-size: 1.25rem;
+    }
+
+    h2 {
+        font-size: 1.1rem;
+    }
+
+    /* Let the title and its action wrap instead of squashing. */
+    .page-header {
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+
+    .page-header h1 {
+        overflow-wrap: anywhere;
+    }
+
+    /* Forms fill the width instead of sitting in a narrow column. */
+    .login,
+    .candidate-form,
+    .round-form,
+    .round-status,
+    .message-form {
+        max-width: none;
+    }
+
+    /* Message input and its button sit side by side on one row. */
+    .message-form {
+        flex-direction: row;
+        align-items: stretch;
+    }
+
+    .message-form input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .message-form button {
+        flex: 0 0 auto;
+    }
+
+    /* Ranking rows stack their details and wrap long text. */
+    .ranked-candidate {
+        flex-wrap: wrap;
+        padding: var(--space-3);
+    }
+
+    .ranked-candidate .candidate-name,
+    .ranked-candidate .candidate-drink,
+    .message-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .ranked-candidate .candidate-drink {
+        flex-basis: 100%;
+        margin-left: 0;
+    }
+
+    .vote-actions {
+        flex-wrap: wrap;
+    }
+
+    .vote-actions button {
+        flex: 1 1 auto;
+    }
+
+    .message {
+        flex-wrap: wrap;
+    }
+
+    .waiting {
+        margin-top: var(--space-4);
+        padding: var(--space-4);
+    }
+}
+
+/* Comfortable touch targets on touch devices of any width. */
+@media (pointer: coarse) {
+    button {
+        min-height: 44px;
+    }
+
+    .drag-handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        margin-left: calc(var(--space-1) * -1);
+        font-size: 1.4rem;
+    }
 }

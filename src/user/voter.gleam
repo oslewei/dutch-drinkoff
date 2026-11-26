@@ -101,6 +101,22 @@ fn waiting_view() -> element.Element(Message) {
   ])
 }
 
+fn message_list(messages: List(#(String, String))) -> element.Element(Message) {
+  case messages {
+    [] -> html.p([attribute.class("empty")], [html.text("No messages yet.")])
+    _ ->
+      html.div([attribute.class("message-list")], {
+        use #(author, text) <- list.map(messages)
+        html.div([attribute.class("message")], [
+          html.span([attribute.class("message-author")], [
+            html.text(author <> ":"),
+          ]),
+          html.span([attribute.class("message-text")], [html.text(text)]),
+        ])
+      })
+  }
+}
+
 fn voting_section(
   current_message: String,
   messages: List(#(String, String)),
@@ -173,16 +189,25 @@ fn voting_section(
           ])
       },
     ]),
-    html.div([attribute.class("list")], {
-      use #(name, msg) <- list.map(messages)
-      html.div([], [html.text(name <> ": " <> msg)])
-    }),
-    html.input([
-      attribute.type_("text"),
-      attribute.value(current_message),
-      event.on_input(VoterInputtedMessage),
+    message_list(messages),
+    html.div([attribute.class("message-form")], [
+      html.input([
+        attribute.type_("text"),
+        attribute.placeholder("Type a message"),
+        attribute.autocapitalize("sentences"),
+        attribute.autocomplete("off"),
+        attribute.enterkeyhint("send"),
+        attribute.value(current_message),
+        event.on_input(VoterInputtedMessage),
+        event.on_keydown(fn(key) {
+          case key {
+            "Enter" -> VoterSentMessage
+            _ -> NoOp
+          }
+        }),
+      ]),
+      html.button([event.on_click(VoterSentMessage)], [html.text("Submit")]),
     ]),
-    html.button([event.on_click(VoterSentMessage)], [html.text("Submit")]),
   ])
 }
 
@@ -196,19 +221,33 @@ fn view(model: Model) -> element.Element(Message) {
             "detail",
           ]),
           attribute.id("voter-event-target"),
+          attribute.class("page"),
         ],
         [
-          html.input([
-            attribute.type_("text"),
-            attribute.value(current_name),
-            event.on_input(UserInputtedName),
+          html.h1([], [html.text("Dutch Drinkoff")]),
+          html.div([attribute.class("login")], [
+            html.input([
+              attribute.type_("text"),
+              attribute.placeholder("Your name"),
+              attribute.autocapitalize("words"),
+              attribute.autocomplete("name"),
+              attribute.enterkeyhint("done"),
+              attribute.value(current_name),
+              event.on_input(UserInputtedName),
+              event.on_keydown(fn(key) {
+                case key {
+                  "Enter" -> UserSubmittedName
+                  _ -> NoOp
+                }
+              }),
+            ]),
+            html.button(
+              [
+                event.on_click(UserSubmittedName),
+              ],
+              [html.text("Submit")],
+            ),
           ]),
-          html.button(
-            [
-              event.on_click(UserSubmittedName),
-            ],
-            [html.text("Submit")],
-          ),
         ],
       )
     Voting(
@@ -225,9 +264,11 @@ fn view(model: Model) -> element.Element(Message) {
         False -> waiting_view()
       }
 
-      html.div([], [
-        html.button([event.on_click(LogOut)], [html.text("Logout")]),
-        html.h1([], [html.text("Hello " <> name <> "!")]),
+      html.div([attribute.class("page")], [
+        html.div([attribute.class("page-header")], [
+          html.h1([], [html.text("Hello " <> name <> "!")]),
+          html.button([event.on_click(LogOut)], [html.text("Logout")]),
+        ]),
         page_content,
       ])
     }
@@ -375,6 +416,8 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
         effect.none(),
       )
     }
+    // Ignore key events that are not Enter (see the name/message inputs).
+    _, NoOp -> #(model, effect.none())
     // I dont like tha tthis is a runtime error but whatever
     _, _ -> {
       logging.log(logging.Error, "Invalid voter event: " <> string.inspect(msg))

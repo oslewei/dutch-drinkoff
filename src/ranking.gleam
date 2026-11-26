@@ -4,10 +4,10 @@
 //// A ranked list is a list of `#(candidate_id, candidate)` pairs. The list
 //// order is the voter's ranking: first item is their first choice.
 
-import gleam/set
 import gleam/dict
 import gleam/list
 import gleam/result
+import gleam/set
 import gleam/string
 import state/state
 import youid/uuid

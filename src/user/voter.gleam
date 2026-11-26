@@ -194,7 +194,7 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
           page: Voting(
             ..page,
             messages: current_round.messages,
-            candidates: current_round.candidates,
+            candidates: dict.values(current_round.candidates),
           ),
         ),
         effect.none(),

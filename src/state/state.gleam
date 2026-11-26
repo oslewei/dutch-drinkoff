@@ -1,12 +1,9 @@
+import youid/uuid
 import gleam/dict
 import gleam/erlang/process
-import gleam/http/cookie
-import gleam/list
 import gleam/otp/actor
 import gleam/otp/supervision
-import gleam/set
 import state/protocol
-import youid/uuid
 
 pub type Model {
   // #(name, value)
@@ -26,7 +23,7 @@ pub type Candidate {
 
 pub type Round {
   Round(
-    candidates: List(Candidate),
+    candidates: dict.Dict(uuid.Uuid, Candidate),
     messages: List(#(String, String)),
   )
 }
@@ -93,7 +90,7 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
           state: State(..state,
             current_round: Round(
               ..current_round,
-              candidates: [candidate, ..current_round.candidates]
+              candidates: dict.insert(current_round.candidates, uuid.v4(), candidate)
             ),
           ),
         ),
@@ -109,7 +106,7 @@ fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
           state: State(
             current_round: Round(
               messages: [],
-              candidates: []
+              candidates: dict.new()
             ),
             past_rounds: [current_round, ..past_rounds]
           ),
@@ -136,7 +133,7 @@ pub fn start(name: process.Name(Message)) {
     Ok(
       actor.initialised(Model(
         state: State(
-          current_round: Round(candidates: [], messages: []),
+          current_round: Round(candidates: dict.new(), messages: []),
           past_rounds: [],
         ),
         listeners: dict.new(),

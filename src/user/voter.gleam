@@ -27,6 +27,7 @@ pub type Page {
     name: String,
     current_message: String,
     messages: List(#(String, String)),
+    candidates: List(state.Candidate),
   )
 }
 
@@ -81,12 +82,19 @@ fn view(model: Model) -> element.Element(Message) {
           [html.text("Submit")],
         ),
       ])
-    Voting(name:, current_message:, messages:) ->
+    Voting(name:, current_message:, messages:, candidates:) ->
       html.div([], [
         html.h1([], [html.text("Hello " <> name <> "!")]),
-        html.div([
-          attribute.class("list")
-        ], {
+        html.div([attribute.class("candidates")],
+        {
+          use state.Candidate(name:, drink_title:) <- list.map(candidates)
+          html.div([], [
+            html.span([], [html.text(name)]),
+            html.span([], [html.text(drink_title)])
+          ])
+        }
+        ),
+        html.div([attribute.class("list")], {
           use #(name, msg) <- list.map(messages)
           html.div([], [html.text(name <> ": " <> msg)])
         }),
@@ -109,21 +117,33 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
     )
     // submitted the name
     LogIn(current_name:), UserSubmittedName -> {
+      let state_subject = process.named_subject(state_name)
+
       #(
         Model(
           ..model,
-          page: Voting(name: current_name, current_message: "", messages: []),
+          page: Voting(
+            name: current_name,
+            current_message: "",
+            messages: [],
+            candidates: [],
+          ),
         ),
-        server_component.select(fn(_dispatch, subject) {
-          let state_subject = process.named_subject(state_name)
-          process.send(
-            state_subject,
-            state.RegisterListener(process.self(), subject),
-          )
+        effect.batch([
+          server_component.select(fn(_dispatch, subject) {
+            process.send(
+              state_subject,
+              state.RegisterListener(process.self(), subject),
+            )
 
-          process.new_selector()
-          |> process.select_map(subject, fn(_msg) { StateChanged })
-        }),
+            process.new_selector()
+            |> process.select_map(subject, fn(_msg) { StateChanged })
+          }),
+          effect.from(fn(dispatch) {
+            // this so the state gets updated in one centralized place
+            dispatch(StateChanged)
+          }),
+        ]),
       )
     }
 

@@ -1,10 +1,12 @@
 import gleam/dict
 import gleam/erlang/process
+import gleam/http/cookie
 import gleam/list
 import gleam/otp/actor
 import gleam/otp/supervision
 import gleam/set
 import state/protocol
+import youid/uuid
 
 pub type Model {
   // #(name, value)
@@ -14,17 +16,31 @@ pub type Model {
   )
 }
 
+pub type Candidate {
+  Candidate(
+    // this needs a description and stuff
+    name: String,
+    drink_title: String,
+  )
+}
+
 pub type State {
-  State(messages: List(#(String, String)))
+  State(
+    // this is just for comments for now
+    messages: List(#(String, String)),
+    candidates: dict.Dict(uuid.Uuid, Candidate),
+  )
 }
 
 pub type Message {
-  NoOp
-  NewMessage(#(String, String))
   RegisterListener(process.Pid, process.Subject(protocol.StateChanged))
   DeregsiterListener(process.Pid)
-  GetState(process.Subject(State))
+
   AddMessage(#(String, String))
+
+  AddCandidate(name: String, drink_title: String)
+
+  GetState(process.Subject(State))
   SetState(State)
 }
 
@@ -35,36 +51,48 @@ fn notify_listeners(model: Model) {
 }
 
 fn handler(model: Model, message: Message) -> actor.Next(Model, Message) {
+  let Model(state:, listeners:) = model
   case message {
-    NoOp -> actor.continue(model)
-    NewMessage(message) -> {
-      actor.continue(
-        Model(..model, state: State([message, ..model.state.messages])),
-      )
-    }
     RegisterListener(pid, voter) -> {
       let _monitor = process.monitor(pid)
 
       actor.continue(
-        Model(..model, listeners: dict.insert(model.listeners, pid, voter)),
+        Model(..model, listeners: dict.insert(listeners, pid, voter)),
       )
     }
     DeregsiterListener(pid) ->
-      actor.continue(
-        Model(..model, listeners: dict.delete(model.listeners, pid)),
-      )
-    SetState(state) -> {
-      notify_listeners(model)
-      actor.continue(Model(..model, state:))
-    }
+      actor.continue(Model(..model, listeners: dict.delete(listeners, pid)))
     AddMessage(message) -> {
       notify_listeners(model)
       actor.continue(
         Model(
           ..model,
-          state: State(messages: [message, ..model.state.messages]),
+          state: State(..state, messages: [message, ..state.messages]),
         ),
       )
+    }
+    AddCandidate(name:, drink_title:) -> {
+      echo "Added new candidate: " <> name
+      notify_listeners(model)
+
+      actor.continue(
+        Model(
+          ..model,
+          state: State(
+            ..state,
+            candidates: dict.insert(
+              state.candidates,
+              uuid.v4(),
+              Candidate(name:, drink_title:),
+            ),
+          ),
+        ),
+      )
+    }
+
+    SetState(state) -> {
+      notify_listeners(model)
+      actor.continue(Model(..model, state:))
     }
     GetState(ret) -> {
       process.send(ret, model.state)
@@ -84,7 +112,10 @@ pub fn start(name: process.Name(Message)) {
       |> process.select(subj)
 
     Ok(
-      actor.initialised(Model(state: State([]), listeners: dict.new()))
+      actor.initialised(Model(
+        state: State(messages: [], candidates: dict.new()),
+        listeners: dict.new(),
+      ))
       |> actor.selecting(selector)
       |> actor.returning(subj),
     )

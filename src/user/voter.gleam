@@ -31,6 +31,7 @@ pub type Message {
   VoterInputtedMessage(message: String)
   VoterSentMessage
   CandidatesReordered(ids: List(String))
+  UserSubmittedVote
 }
 
 pub type Page {
@@ -40,6 +41,8 @@ pub type Page {
     current_message: String,
     messages: List(#(String, String)),
     candidates: List(#(uuid.Uuid, state.Candidate)),
+    vote_saved: Bool,
+    round_started: Bool,
   )
 }
 
@@ -87,6 +90,102 @@ fn decode_candidate_order() -> decode.Decoder(Message) {
   decode.success(CandidatesReordered(ids))
 }
 
+fn waiting_view() -> element.Element(Message) {
+  html.section([attribute.class("waiting")], [
+    html.h2([], [html.text("Round not started")]),
+    html.p([], [
+      html.text(
+        "Waiting for the admin to start the round. Candidates and voting will appear here.",
+      ),
+    ]),
+  ])
+}
+
+fn voting_section(
+  current_message: String,
+  messages: List(#(String, String)),
+  candidates: List(#(uuid.Uuid, state.Candidate)),
+  vote_saved: Bool,
+) -> element.Element(Message) {
+  html.div([], [
+    html.section([attribute.class("ranking")], [
+      html.h2([], [html.text("Rank the drinks")]),
+      html.p([attribute.class("hint")], [
+        html.text("Drag rows to rank them. On touch, drag the ≡ handle."),
+      ]),
+      case candidates {
+        [] ->
+          html.p([attribute.class("empty")], [html.text("No candidates yet.")])
+        _ ->
+          html.div([], [
+            keyed.ol(
+              [
+                attribute.id("ranked-candidates"),
+                attribute.class("ranked-candidates"),
+                server_component.include(
+                  event.on("candidate-order", decode_candidate_order()),
+                  ["detail"],
+                ),
+              ],
+              list.map(candidates, fn(entry) {
+                let #(id, candidate) = entry
+                let id = uuid.to_string(id)
+                #(
+                  id,
+                  html.li(
+                    [
+                      attribute.class("ranked-candidate"),
+                      attribute.data("candidate-id", id),
+                    ],
+                    [
+                      html.span(
+                        [
+                          attribute.class("drag-handle"),
+                          attribute.aria_label("Drag to reorder"),
+                        ],
+                        [html.text("≡")],
+                      ),
+                      html.span([attribute.class("candidate-name")], [
+                        html.text(candidate.name),
+                      ]),
+                      html.span([attribute.class("candidate-drink")], [
+                        html.text(candidate.drink_title),
+                      ]),
+                    ],
+                  ),
+                )
+              }),
+            ),
+            html.div([attribute.class("vote-actions")], [
+              html.button([event.on_click(UserSubmittedVote)], [
+                html.text(case vote_saved {
+                  True -> "Update ranking"
+                  False -> "Save ranking"
+                }),
+              ]),
+              html.span([attribute.class("vote-saved")], [
+                html.text(case vote_saved {
+                  True -> "Ranking saved"
+                  False -> ""
+                }),
+              ]),
+            ]),
+          ])
+      },
+    ]),
+    html.div([attribute.class("list")], {
+      use #(name, msg) <- list.map(messages)
+      html.div([], [html.text(name <> ": " <> msg)])
+    }),
+    html.input([
+      attribute.type_("text"),
+      attribute.value(current_message),
+      event.on_input(VoterInputtedMessage),
+    ]),
+    html.button([event.on_click(VoterSentMessage)], [html.text("Submit")]),
+  ])
+}
+
 fn view(model: Model) -> element.Element(Message) {
   let Model(state_name: _, page:) = model
   case page {
@@ -112,72 +211,26 @@ fn view(model: Model) -> element.Element(Message) {
           ),
         ],
       )
-    Voting(name:, current_message:, messages:, candidates:) ->
+    Voting(
+      name:,
+      current_message:,
+      messages:,
+      candidates:,
+      vote_saved:,
+      round_started:,
+    ) -> {
+      let page_content = case round_started {
+        True ->
+          voting_section(current_message, messages, candidates, vote_saved)
+        False -> waiting_view()
+      }
+
       html.div([], [
         html.button([event.on_click(LogOut)], [html.text("Logout")]),
         html.h1([], [html.text("Hello " <> name <> "!")]),
-        html.section([attribute.class("ranking")], [
-          html.h2([], [html.text("Rank the drinks")]),
-          html.p([attribute.class("hint")], [
-            html.text("Drag rows to rank them. On touch, drag the ≡ handle."),
-          ]),
-          case candidates {
-            [] ->
-              html.p([attribute.class("empty")], [
-                html.text("No candidates yet."),
-              ])
-            _ ->
-              keyed.ol(
-                [
-                  attribute.id("ranked-candidates"),
-                  attribute.class("ranked-candidates"),
-                  server_component.include(
-                    event.on("candidate-order", decode_candidate_order()),
-                    ["detail"],
-                  ),
-                ],
-                list.map(candidates, fn(entry) {
-                  let #(id, candidate) = entry
-                  let id = uuid.to_string(id)
-                  #(
-                    id,
-                    html.li(
-                      [
-                        attribute.class("ranked-candidate"),
-                        attribute.data("candidate-id", id),
-                      ],
-                      [
-                        html.span(
-                          [
-                            attribute.class("drag-handle"),
-                            attribute.aria_label("Drag to reorder"),
-                          ],
-                          [html.text("≡")],
-                        ),
-                        html.span([attribute.class("candidate-name")], [
-                          html.text(candidate.name),
-                        ]),
-                        html.span([attribute.class("candidate-drink")], [
-                          html.text(candidate.drink_title),
-                        ]),
-                      ],
-                    ),
-                  )
-                }),
-              )
-          },
-        ]),
-        html.div([attribute.class("list")], {
-          use #(name, msg) <- list.map(messages)
-          html.div([], [html.text(name <> ": " <> msg)])
-        }),
-        html.input([
-          attribute.type_("text"),
-          attribute.value(current_message),
-          event.on_input(VoterInputtedMessage),
-        ]),
-        html.button([event.on_click(VoterSentMessage)], [html.text("Submit")]),
+        page_content,
       ])
+    }
   }
 }
 
@@ -212,6 +265,8 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
             current_message: "",
             messages: [],
             candidates: [],
+            vote_saved: False,
+            round_started: False,
           ),
         ),
         effect.batch([
@@ -258,10 +313,34 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
           <> " candidate(s)",
       )
 
-      #(Model(..model, page: Voting(..page, candidates:)), effect.none())
+      #(
+        Model(..model, page: Voting(..page, candidates:, vote_saved: False)),
+        effect.none(),
+      )
+    }
+    Voting(name:, candidates:, ..), UserSubmittedVote -> {
+      let ranking =
+        list.map(candidates, fn(entry) {
+          let #(id, _) = entry
+          id
+        })
+
+      logging.log(
+        logging.Info,
+        "Voter \""
+          <> name
+          <> "\" saved a ranking of "
+          <> int.to_string(list.length(ranking))
+          <> " candidate(s)",
+      )
+
+      process.named_subject(state_name)
+      |> process.send(state.CastVote(name, ranking))
+
+      #(Model(..model, page: Voting(..page, vote_saved: True)), effect.none())
     }
     // the messages only get updated when the messages is added, this is slow shoul be something less O(n)
-    Voting(candidates: previous, ..), StateChanged -> {
+    Voting(candidates: previous, vote_saved: previous_vote, ..), StateChanged -> {
       // just wait forever
       // TODO: make this timeout somehow
       let current_round =
@@ -270,6 +349,8 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
 
       let messages = current_round.messages
       let candidates = ranking.merge(previous, current_round.candidates)
+      let vote_saved =
+        previous_vote && list.length(candidates) == list.length(previous)
 
       logging.log(
         logging.Debug,
@@ -281,7 +362,16 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
       )
 
       #(
-        Model(..model, page: Voting(..page, messages:, candidates:)),
+        Model(
+          ..model,
+          page: Voting(
+            ..page,
+            messages:,
+            candidates:,
+            vote_saved:,
+            round_started: current_round.started,
+          ),
+        ),
         effect.none(),
       )
     }

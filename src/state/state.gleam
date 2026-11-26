@@ -42,6 +42,8 @@ pub type Round {
   Round(
     candidates: dict.Dict(uuid.Uuid, Candidate),
     messages: List(#(String, String)),
+    votes: dict.Dict(String, dict.Dict(uuid.Uuid, Int)),
+    started: Bool,
   )
 }
 
@@ -61,7 +63,11 @@ pub type Message {
 
   AddCandidate(name: String, drink_title: String)
 
+  CastVote(voter: String, ranking: List(uuid.Uuid))
+
   AddRound
+
+  StartRound
 
   GetCurrentround(process.Subject(Round))
 
@@ -95,6 +101,55 @@ fn message_decoder() -> decode.Decoder(#(String, String)) {
   })
 }
 
+fn votes_to_json(
+  votes: dict.Dict(String, dict.Dict(uuid.Uuid, Int)),
+) -> json.Json {
+  votes
+  |> dict.to_list
+  |> list.map(fn(entry) {
+    let #(voter, scores) = entry
+
+    let scores =
+      scores
+      |> dict.to_list
+      |> list.map(fn(score) {
+        let #(id, value) = score
+        #(uuid.to_string(id), json.int(value))
+      })
+
+    #(voter, json.object(scores))
+  })
+  |> json.object
+}
+
+fn decode_scores(
+  scores: dict.Dict(String, Int),
+) -> Result(dict.Dict(uuid.Uuid, Int), Nil) {
+  scores
+  |> dict.to_list
+  |> list.try_map(fn(entry) {
+    let #(id, value) = entry
+    use id <- result.try(uuid.from_string(id))
+    Ok(#(id, value))
+  })
+  |> result.map(dict.from_list)
+}
+
+fn scores_decoder() -> decode.Decoder(dict.Dict(uuid.Uuid, Int)) {
+  decode.then(decode.dict(decode.string, decode.int), fn(scores) {
+    case decode_scores(scores) {
+      Ok(scores) -> decode.success(scores)
+      Error(Nil) -> decode.failure(dict.new(), "candidate id (UUID)")
+    }
+  })
+}
+
+fn votes_decoder() -> decode.Decoder(
+  dict.Dict(String, dict.Dict(uuid.Uuid, Int)),
+) {
+  decode.dict(decode.string, scores_decoder())
+}
+
 fn round_to_json(round: Round) -> json.Json {
   let candidates =
     round.candidates
@@ -107,6 +162,8 @@ fn round_to_json(round: Round) -> json.Json {
   json.object([
     #("candidates", json.object(candidates)),
     #("messages", json.array(round.messages, message_to_json)),
+    #("votes", votes_to_json(round.votes)),
+    #("started", json.bool(round.started)),
   ])
 }
 
@@ -135,7 +192,10 @@ fn candidates_decoder() -> decode.Decoder(dict.Dict(uuid.Uuid, Candidate)) {
 fn round_decoder() -> decode.Decoder(Round) {
   use candidates <- decode.field("candidates", candidates_decoder())
   use messages <- decode.field("messages", decode.list(message_decoder()))
-  decode.success(Round(candidates:, messages:))
+  use votes <- decode.optional_field("votes", dict.new(), votes_decoder())
+  // Rounds saved before the started flag existed were already in play.
+  use started <- decode.optional_field("started", True, decode.bool)
+  decode.success(Round(candidates:, messages:, votes:, started:))
 }
 
 fn state_to_json(state: State) -> json.Json {
@@ -181,9 +241,29 @@ pub fn load(
 
 fn empty_state() -> State {
   State(
-    current_round: Round(candidates: dict.new(), messages: []),
+    current_round: Round(
+      candidates: dict.new(),
+      messages: [],
+      votes: dict.new(),
+      started: False,
+    ),
     past_rounds: [],
   )
+}
+
+/// Convert a ranking (best first) into scores: the top candidate gets
+/// `candidate_count - 1` points and the bottom gets 0. Ids that are not
+/// candidates in the round are ignored.
+fn score_ranking(
+  candidates: dict.Dict(uuid.Uuid, Candidate),
+  ranking: List(uuid.Uuid),
+) -> dict.Dict(uuid.Uuid, Int) {
+  let candidate_count = dict.size(candidates)
+
+  ranking
+  |> list.filter(fn(id) { dict.has_key(candidates, id) })
+  |> list.index_map(fn(id, index) { #(id, candidate_count - 1 - index) })
+  |> dict.from_list
 }
 
 fn persist(storage_path: String, state: State) -> Nil {
@@ -291,6 +371,57 @@ fn handler(
       actor.continue(Model(..model, state: new_state))
     }
 
+    StartRound -> {
+      logging.log(logging.Info, "Round started")
+
+      notify_listeners(model)
+
+      let new_state =
+        State(..state, current_round: Round(..current_round, started: True))
+      persist(storage_path, new_state)
+
+      actor.continue(Model(..model, state: new_state))
+    }
+
+    CastVote(voter:, ranking:) -> {
+      case current_round.started {
+        False -> {
+          logging.log(
+            logging.Warning,
+            "Ignored vote from \"" <> voter <> "\": the round has not started",
+          )
+
+          actor.continue(model)
+        }
+        True -> {
+          let scores = score_ranking(current_round.candidates, ranking)
+
+          logging.log(
+            logging.Info,
+            "Vote recorded for \""
+              <> voter
+              <> "\" over "
+              <> int.to_string(dict.size(scores))
+              <> " candidate(s)",
+          )
+
+          notify_listeners(model)
+
+          let new_state =
+            State(
+              ..state,
+              current_round: Round(
+                ..current_round,
+                votes: dict.insert(current_round.votes, voter, scores),
+              ),
+            )
+          persist(storage_path, new_state)
+
+          actor.continue(Model(..model, state: new_state))
+        }
+      }
+    }
+
     AddRound -> {
       logging.log(
         logging.Info,
@@ -304,7 +435,12 @@ fn handler(
 
       let new_state =
         State(
-          current_round: Round(messages: [], candidates: dict.new()),
+          current_round: Round(
+            messages: [],
+            candidates: dict.new(),
+            votes: dict.new(),
+            started: False,
+          ),
           past_rounds: [current_round, ..past_rounds],
         )
       persist(storage_path, new_state)

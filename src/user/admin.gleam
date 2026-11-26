@@ -31,6 +31,7 @@ pub type Message {
   UserSubmittedCandidate
 
   UserSubmittedRound
+  UserStartedRound
 }
 
 pub type Page {
@@ -44,6 +45,7 @@ pub type Page {
     drink_title: String,
     candidates: List(state.Candidate),
     past_rounds: List(state.Round),
+    round_started: Bool,
   )
 }
 
@@ -124,11 +126,19 @@ fn past_round_view(
   round: state.Round,
   number: Int,
 ) -> element.Element(Message) {
+  let status = case round.started {
+    True -> ""
+    False -> " (not started)"
+  }
+
   let meta =
     int.to_string(dict.size(round.candidates))
     <> " candidate(s), "
     <> int.to_string(list.length(round.messages))
-    <> " message(s)"
+    <> " message(s), "
+    <> int.to_string(dict.size(round.votes))
+    <> " vote(s)"
+    <> status
 
   html.section([attribute.class("past-round")], [
     html.h3([], [html.text("Round " <> int.to_string(number))]),
@@ -174,7 +184,13 @@ fn view(model: Model) -> element.Element(Message) {
         html.button([event.on_click(UserSubmittedLogin)], [html.text("Submit")]),
         return_to_voter(),
       ])
-    Dashboard(candidate_name:, drink_title:, candidates:, past_rounds:) ->
+    Dashboard(
+      candidate_name:,
+      drink_title:,
+      candidates:,
+      past_rounds:,
+      round_started:,
+    ) ->
       html.div([attribute.class("admin-dashboard")], [
         html.h1([], [html.text("Welcome Admin")]),
         html.section([attribute.class("candidates")], [
@@ -199,10 +215,32 @@ fn view(model: Model) -> element.Element(Message) {
             html.text("Add candidate"),
           ]),
         ]),
+        html.section([attribute.class("round-status")], [
+          html.h2([], [html.text("Round")]),
+          html.p([], [
+            html.text(case round_started {
+              True ->
+                "The round is live. Voters can rank the candidates and save their vote."
+              False -> "Not started yet. Add candidates, then start the round."
+            }),
+          ]),
+          html.button(
+            [
+              event.on_click(UserStartedRound),
+              attribute.disabled(round_started),
+            ],
+            [
+              html.text(case round_started {
+                True -> "Round started"
+                False -> "Start round"
+              }),
+            ],
+          ),
+        ]),
         html.div([attribute.class("round-form")], [
-          html.h2([], [html.text("Add round")]),
+          html.h2([], [html.text("New round")]),
           html.button([event.on_click(UserSubmittedRound)], [
-            html.text("Add round"),
+            html.text("New round"),
           ]),
         ]),
         html.section([attribute.class("rounds")], [
@@ -243,6 +281,7 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
                 drink_title: "",
                 candidates: [],
                 past_rounds: [],
+                round_started: False,
               ),
             ),
             effect.batch([
@@ -315,12 +354,26 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
         }
       }
     Dashboard(..), UserSubmittedRound -> {
-      logging.log(logging.Info, "Admin started a new round")
+      logging.log(logging.Info, "Admin created a new round")
 
       process.named_subject(state_name)
       |> process.send(state.AddRound)
 
-      #(model, effect.none())
+      #(
+        Model(..model, page: Dashboard(..page, round_started: False)),
+        effect.none(),
+      )
+    }
+    Dashboard(..), UserStartedRound -> {
+      logging.log(logging.Info, "Admin started the round")
+
+      process.named_subject(state_name)
+      |> process.send(state.StartRound)
+
+      #(
+        Model(..model, page: Dashboard(..page, round_started: True)),
+        effect.none(),
+      )
     }
     Dashboard(..), StateChanged -> {
       let full_state =
@@ -329,18 +382,22 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
 
       let candidates = dict.values(full_state.current_round.candidates)
       let past_rounds = full_state.past_rounds
+      let round_started = full_state.current_round.started
 
       logging.log(
         logging.Debug,
         "Admin dashboard refreshed, "
           <> int.to_string(list.length(candidates))
-          <> " candidate(s) and "
+          <> " candidate(s), "
           <> int.to_string(list.length(past_rounds))
           <> " past round(s)",
       )
 
       #(
-        Model(..model, page: Dashboard(..page, candidates:, past_rounds:)),
+        Model(
+          ..model,
+          page: Dashboard(..page, candidates:, past_rounds:, round_started:),
+        ),
         effect.none(),
       )
     }

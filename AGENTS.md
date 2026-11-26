@@ -21,20 +21,23 @@ that are broadcast in real time.
 
 - `src/dutch_drinkoff.gleam` — entry point: supervisor tree (state + voter/admin
   factories), Mist routes, HTML shell, static file serving.
-- `src/state/state.gleam` — central `state` actor holding current round, past
-  rounds, candidates, messages, and registered listeners; broadcasts
-  `StateChanged` to them and monitors listeners for cleanup. Loads the saved
-  state from `storage/` at startup and writes it back after every change.
+- `src/state/state.gleam` — central `state` actor holding current round (with
+  its `started` flag), past rounds, candidates, messages, votes, and registered
+  listeners; broadcasts `StateChanged` to them and monitors listeners for
+  cleanup. Loads the saved state from `storage/` at startup and writes it back
+  after every change.
 - `src/state/protocol.gleam` — listener notification message type.
-- `src/user/voter.gleam` — voter Lustre app: name login, ranked-choice
-  candidate list (keyed, drag to reorder), message feed.
+- `src/user/voter.gleam` — voter Lustre app: name login, a waiting message
+  until the round starts, ranked-choice candidate list (keyed, drag to reorder),
+  message feed.
 - `src/ranking.gleam` — pure helpers that merge the shared candidate set into a
   voter's ranking and apply a reordered list of ids.
 - `priv/draggable.js` — pointer-based sortable module for the ranked list; moves
   DOM nodes and emits a `candidate-order` event that the server component decodes.
 - `src/user/admin.gleam` — admin Lustre app: login (hard-coded `admin` /
-  `password`), candidate and round management, and a past-rounds history showing
-  each round's candidates and messages.
+  `password`), candidate and round management (create a round, add candidates,
+  then start it), and a past-rounds history showing each round's candidates,
+  messages, and vote count.
 - `src/user/viewer.gleam` — empty placeholder.
 - `src/voter_socket.gleam`, `src/admin_socket.gleam` — Mist WebSocket glue:
   start a Lustre runtime per connection from the factory and bridge frames ↔
@@ -73,6 +76,14 @@ gleam export erlang-shipment     # build release (see Dockerfile)
 - Voter rankings live in the voter component model; `ranking.merge` reconciles
   them with added/removed candidates, and drags send a `candidate-order` event
   decoded by the server component (`priv/draggable.js`).
+- Votes are stored per round as `Dict(voter_name, Dict(candidate_id, score))`.
+  A ranking of N candidates scores `N-1` down to `0`; voters save explicitly
+  with the "Save ranking" button. Adding candidates after votes are cast leaves
+  those older score sets on the previous scale.
+- Rounds start unstarted (`Round.started = false`). The admin adds candidates and
+  presses "Start round" (`StartRound`); voters see a waiting message until then
+  and `CastVote` is ignored while unstarted. "New round" archives the current
+  round and creates a fresh unstarted one.
 - Voter name persists in `localStorage` and is re-seeded by a client `voter-name`
   custom event.
 - Admin credentials are hard-coded constants in `src/user/admin.gleam`.

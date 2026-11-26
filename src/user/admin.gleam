@@ -43,6 +43,7 @@ pub type Page {
     candidate_name: String,
     drink_title: String,
     candidates: List(state.Candidate),
+    past_rounds: List(state.Round),
   )
 }
 
@@ -85,6 +86,72 @@ fn return_to_voter() -> element.Element(Message) {
   ])
 }
 
+fn candidate_list(
+  candidates: List(state.Candidate),
+) -> element.Element(Message) {
+  case candidates {
+    [] -> html.p([attribute.class("empty")], [html.text("No candidates yet.")])
+    _ ->
+      html.div([attribute.class("candidate-list")], {
+        use state.Candidate(name:, drink_title:) <- list.map(candidates)
+        html.div([attribute.class("candidate")], [
+          html.span([attribute.class("candidate-name")], [html.text(name)]),
+          html.span([attribute.class("candidate-drink")], [
+            html.text(drink_title),
+          ]),
+        ])
+      })
+  }
+}
+
+fn message_list(messages: List(#(String, String))) -> element.Element(Message) {
+  case messages {
+    [] -> html.p([attribute.class("empty")], [html.text("No messages yet.")])
+    _ ->
+      html.div([attribute.class("message-list")], {
+        use #(author, text) <- list.map(messages)
+        html.div([attribute.class("message")], [
+          html.span([attribute.class("message-author")], [
+            html.text(author <> ":"),
+          ]),
+          html.span([attribute.class("message-text")], [html.text(text)]),
+        ])
+      })
+  }
+}
+
+fn past_round_view(
+  round: state.Round,
+  number: Int,
+) -> element.Element(Message) {
+  let meta =
+    int.to_string(dict.size(round.candidates))
+    <> " candidate(s), "
+    <> int.to_string(list.length(round.messages))
+    <> " message(s)"
+
+  html.section([attribute.class("past-round")], [
+    html.h3([], [html.text("Round " <> int.to_string(number))]),
+    html.p([attribute.class("round-meta")], [html.text(meta)]),
+    html.h4([], [html.text("Candidates")]),
+    candidate_list(dict.values(round.candidates)),
+    html.h4([], [html.text("Messages")]),
+    message_list(round.messages),
+  ])
+}
+
+fn past_rounds_view(rounds: List(state.Round)) -> element.Element(Message) {
+  case rounds {
+    [] -> html.p([attribute.class("empty")], [html.text("No past rounds yet.")])
+    _ ->
+      html.div([attribute.class("past-rounds")], {
+        // Newest round first, numbered in chronological order.
+        use round, index <- list.index_map(rounds)
+        past_round_view(round, list.length(rounds) - index)
+      })
+  }
+}
+
 fn view(model: Model) -> element.Element(Message) {
   let Model(state_name: _, page:) = model
   case page {
@@ -107,29 +174,12 @@ fn view(model: Model) -> element.Element(Message) {
         html.button([event.on_click(UserSubmittedLogin)], [html.text("Submit")]),
         return_to_voter(),
       ])
-    Dashboard(candidate_name:, drink_title:, candidates:) -> {
-      let candidates_view = case candidates {
-        [] ->
-          html.p([attribute.class("empty")], [
-            html.text("No candidates yet."),
-          ])
-        _ ->
-          html.div([attribute.class("candidate-list")], {
-            use state.Candidate(name:, drink_title:) <- list.map(candidates)
-            html.div([attribute.class("candidate")], [
-              html.span([attribute.class("candidate-name")], [html.text(name)]),
-              html.span([attribute.class("candidate-drink")], [
-                html.text(drink_title),
-              ]),
-            ])
-          })
-      }
-
+    Dashboard(candidate_name:, drink_title:, candidates:, past_rounds:) ->
       html.div([attribute.class("admin-dashboard")], [
         html.h1([], [html.text("Welcome Admin")]),
         html.section([attribute.class("candidates")], [
           html.h2([], [html.text("Candidates")]),
-          candidates_view,
+          candidate_list(candidates),
         ]),
         html.div([attribute.class("candidate-form")], [
           html.h2([], [html.text("Add candidate")]),
@@ -155,9 +205,12 @@ fn view(model: Model) -> element.Element(Message) {
             html.text("Add round"),
           ]),
         ]),
+        html.section([attribute.class("rounds")], [
+          html.h2([], [html.text("Past rounds")]),
+          past_rounds_view(past_rounds),
+        ]),
         return_to_voter(),
       ])
-    }
   }
 }
 
@@ -189,6 +242,7 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
                 candidate_name: "",
                 drink_title: "",
                 candidates: [],
+                past_rounds: [],
               ),
             ),
             effect.batch([
@@ -269,20 +323,26 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
       #(model, effect.none())
     }
     Dashboard(..), StateChanged -> {
-      let current_round =
+      let full_state =
         process.named_subject(state_name)
-        |> process.call_forever(state.GetCurrentround)
+        |> process.call_forever(state.GetState)
 
-      let candidates = dict.values(current_round.candidates)
+      let candidates = dict.values(full_state.current_round.candidates)
+      let past_rounds = full_state.past_rounds
 
       logging.log(
         logging.Debug,
         "Admin dashboard refreshed, "
           <> int.to_string(list.length(candidates))
-          <> " candidate(s)",
+          <> " candidate(s) and "
+          <> int.to_string(list.length(past_rounds))
+          <> " past round(s)",
       )
 
-      #(Model(..model, page: Dashboard(..page, candidates:)), effect.none())
+      #(
+        Model(..model, page: Dashboard(..page, candidates:, past_rounds:)),
+        effect.none(),
+      )
     }
     _, _ -> {
       logging.log(logging.Error, "Invalid admin event: " <> string.inspect(msg))

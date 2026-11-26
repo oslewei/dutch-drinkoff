@@ -28,7 +28,8 @@ that are broadcast in real time.
 - `src/state/protocol.gleam` — listener notification message type.
 - `src/user/voter.gleam` — voter Lustre app: name login, message feed, candidate list.
 - `src/user/admin.gleam` — admin Lustre app: login (hard-coded `admin` /
-  `password`), candidate and round management.
+  `password`), candidate and round management, and a past-rounds history showing
+  each round's candidates and messages.
 - `src/user/viewer.gleam` — empty placeholder.
 - `src/voter_socket.gleam`, `src/admin_socket.gleam` — Mist WebSocket glue:
   start a Lustre runtime per connection from the factory and bridge frames ↔

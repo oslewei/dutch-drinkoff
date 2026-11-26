@@ -86,3 +86,60 @@ body {
     color: #7b8794;
     font-style: italic;
 }
+
+.rounds {
+    margin-top: 24px;
+}
+
+.past-rounds {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.past-round {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    background: #ffffff;
+    border: 1px solid #d9e2ec;
+    border-radius: 8px;
+}
+
+.past-round h3,
+.past-round h4 {
+    margin: 0;
+}
+
+.past-round h4 {
+    font-size: 0.8rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #52606d;
+}
+
+.round-meta {
+    margin: 0;
+    color: #7b8794;
+    font-size: 0.85rem;
+}
+
+.message-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.message {
+    display: flex;
+    gap: 4px;
+}
+
+.message-author {
+    font-weight: 600;
+}
+
+.message-text {
+    color: #323f4b;
+}

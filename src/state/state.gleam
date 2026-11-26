@@ -64,6 +64,8 @@ pub type Message {
   AddRound
 
   GetCurrentround(process.Subject(Round))
+
+  GetState(process.Subject(State))
 }
 
 fn candidate_to_json(candidate: Candidate) -> json.Json {
@@ -320,6 +322,17 @@ fn handler(
       )
 
       process.send(ret, model.state.current_round)
+      actor.continue(model)
+    }
+    GetState(ret) -> {
+      logging.log(
+        logging.Debug,
+        "Full state requested, "
+          <> int.to_string(list.length(past_rounds))
+          <> " past round(s)",
+      )
+
+      process.send(ret, model.state)
       actor.continue(model)
     }
   }

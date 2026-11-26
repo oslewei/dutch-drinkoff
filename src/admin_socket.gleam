@@ -1,15 +1,22 @@
-import user/admin
-import gleam/http/response
+import gleam/erlang/process
 import gleam/http/request
-import mist
+import gleam/http/response
+import gleam/json
 import gleam/option.{Some}
+import gleam/otp/factory_supervisor
 import lustre
 import lustre/server_component
-import gleam/erlang/process
-import gleam/otp/factory_supervisor
-import  gleam/json
+import mist
+import state/state
+import user/admin
 
-type SupervisorName = process.Name(factory_supervisor.Message(Nil, process.Subject(lustre.RuntimeMessage(admin.Message))))
+type SupervisorName =
+  process.Name(
+    factory_supervisor.Message(
+      admin.StartArguments,
+      process.Subject(lustre.RuntimeMessage(admin.Message)),
+    ),
+  )
 
 type VoterSocket {
   Socket(
@@ -18,9 +25,16 @@ type VoterSocket {
   )
 }
 
-fn socket_init(runtime_name: SupervisorName) -> #(VoterSocket, option.Option(process.Selector(server_component.ClientMessage(admin.Message)))) {
-  let assert Ok(component) = factory_supervisor.get_by_name(runtime_name)
-  |> factory_supervisor.start_child(Nil)
+fn socket_init(
+  runtime_name: SupervisorName,
+  state_name: process.Name(state.Message),
+) -> #(
+  VoterSocket,
+  option.Option(process.Selector(server_component.ClientMessage(admin.Message))),
+) {
+  let assert Ok(component) =
+    factory_supervisor.get_by_name(runtime_name)
+    |> factory_supervisor.start_child(admin.StartArguments(state_name))
 
   let self = process.new_subject()
   let selector =
@@ -63,10 +77,14 @@ fn socket_close(state: VoterSocket) {
   |> process.send(state.component, _)
 }
 
-pub fn serve_admin(request: request.Request(mist.Connection), admin_factory_name: SupervisorName) -> response.Response(mist.ResponseData) {
+pub fn serve_admin(
+  request: request.Request(mist.Connection),
+  admin_factory_name: SupervisorName,
+  state_name: process.Name(state.Message),
+) -> response.Response(mist.ResponseData) {
   mist.websocket(
     request:,
-    on_init: fn(_) {socket_init(admin_factory_name)},
+    on_init: fn(_) { socket_init(admin_factory_name, state_name) },
     handler: socket_handler,
     on_close: socket_close,
   )

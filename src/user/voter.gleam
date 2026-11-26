@@ -1,3 +1,4 @@
+import gleam/dict
 import gleam/erlang/process
 import gleam/list
 import gleam/otp/factory_supervisor
@@ -85,15 +86,15 @@ fn view(model: Model) -> element.Element(Message) {
     Voting(name:, current_message:, messages:, candidates:) ->
       html.div([], [
         html.h1([], [html.text("Hello " <> name <> "!")]),
-        html.div([attribute.class("candidates")],
-        {
+        html.div([attribute.class("candidates")], {
           use state.Candidate(name:, drink_title:) <- list.map(candidates)
-          html.div([], [
-            html.span([], [html.text(name)]),
-            html.span([], [html.text(drink_title)])
+          html.div([attribute.class("candidate")], [
+            html.span([attribute.class("candidate-name")], [html.text(name)]),
+            html.span([attribute.class("candidate-drink")], [
+              html.text(drink_title),
+            ]),
           ])
-        }
-        ),
+        }),
         html.div([attribute.class("list")], {
           use #(name, msg) <- list.map(messages)
           html.div([], [html.text(name <> ": " <> msg)])
@@ -168,7 +169,14 @@ fn update(model: Model, msg: Message) -> #(Model, effect.Effect(Message)) {
         |> process.call_forever(state.GetState)
 
       #(
-        Model(..model, page: Voting(..page, messages: state.messages)),
+        Model(
+          ..model,
+          page: Voting(
+            ..page,
+            messages: state.messages,
+            candidates: dict.values(state.candidates),
+          ),
+        ),
         effect.none(),
       )
     }

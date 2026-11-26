@@ -1,5 +1,88 @@
+body {
+    font-family: system-ui, sans-serif;
+    margin: 0;
+    padding: 2rem;
+    color: #1f2933;
+    background: #f7f9fc;
+}
+
 .list {
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+
+.candidates {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.candidate-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.candidate {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 12px;
+    background: #ffffff;
+    border: 1px solid #d9e2ec;
+    border-radius: 6px;
+}
+
+.candidate-name {
+    font-weight: 600;
+}
+
+.candidate-drink {
+    color: #52606d;
+}
+
+.candidate-form,
+.login {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 320px;
+    margin-top: 16px;
+}
+
+.candidate-form input,
+.login input {
+    padding: 8px;
+    border: 1px solid #bcccdc;
+    border-radius: 4px;
+}
+
+.candidate-form button,
+.login button {
+    padding: 8px 12px;
+    border: none;
+    border-radius: 4px;
+    background: #2563eb;
+    color: #ffffff;
+    cursor: pointer;
+}
+
+.return-link {
+    display: inline-block;
+    margin-top: 16px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: #e4e7eb;
+    color: #1f2933;
+    text-decoration: none;
+}
+
+.return-link:hover {
+    background: #cbd2d9;
+}
+
+.empty {
+    color: #7b8794;
+    font-style: italic;
 }

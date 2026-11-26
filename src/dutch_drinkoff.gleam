@@ -63,11 +63,15 @@ fn serve_runtime() -> Response(ResponseData) {
   serve_file(
     "lustre",
     "/static/lustre-server-component.mjs",
-    "application/javascript"
+    "application/javascript",
   )
 }
 
-fn serve_file(priv_directory: String, file: String, content_type: String) -> Response(ResponseData) {
+fn serve_file(
+  priv_directory: String,
+  file: String,
+  content_type: String,
+) -> Response(ResponseData) {
   let assert Ok(priv) = application.priv_directory(priv_directory)
   let file_path = priv <> file
 
@@ -103,7 +107,8 @@ fn handler(
     ["admin", ..rest] ->
       case rest {
         [] -> serve_html(True)
-        ["ws"] -> admin_socket.serve_admin(request, admin_factory_name)
+        ["ws"] ->
+          admin_socket.serve_admin(request, admin_factory_name, state_name)
         _ -> not_found()
       }
     _ -> {
@@ -117,7 +122,7 @@ pub fn main() -> Nil {
   let voter_factory_name: voter.SupervisorName =
     process.new_name("voter_factory")
   let admin_factory_name: admin.SupervisorName =
-    process.new_name("voter_factory")
+    process.new_name("admin_factory")
   let state_name: process.Name(state.Message) = process.new_name("state")
 
   let assert Ok(_main_supervisor) =
